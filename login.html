@@ -302,6 +302,16 @@
 
                 console.log('[LOGIN] sucesso, usuário:', data.user.id, data.user.email);
 
+                // 3. [NOVO] Registra data/hora do último login (1 linha por usuário).
+                //    Se falhar, só loga no console: não impede a entrada no sistema.
+                try {
+                    const { error: logError } = await supabaseClient
+                        .rpc('registrar_login', { p_login: username.toUpperCase() });
+                    if (logError) console.warn('[LOGIN] falha ao registrar último login:', logError);
+                } catch (logErr) {
+                    console.warn('[LOGIN] erro ao registrar último login:', logErr);
+                }
+
                 localStorage.setItem('loginEm', String(Date.now()));
                 sessionStorage.setItem('usuarioLogado', username);
                 sessionStorage.setItem('usuarioNome', data.user.user_metadata?.nome || username);
