@@ -47,6 +47,9 @@
                 <button data-goto="uploadPanel" title="5. Cadastrar Roteiro" type="button" id="navUploadBtn">5</button>
                 <button data-goto="ibgePanel" title="6. Cadastrar Base IBGE" type="button" id="navIbgeBtn" style="display:none">6</button>
                 <button data-goto="editZipPanel" title="7. Editar ZIP em lote" type="button" id="navEditZipBtn">7</button>
+                <!-- [NOVO] 8 e 9 -->
+                <button data-goto="clientesPanel" title="8. Visualização de Clientes" type="button" id="navClientesBtn" style="display:none">8</button>
+                <button data-goto="ceosPanel" title="9. KML CEOS" type="button" id="navCeosBtn" style="display:none">9</button>
             </nav>
         </div>
         <div class="app-header-right">
@@ -635,6 +638,72 @@
                     </div>
                 </section>
 
+                <!-- [NOVO] 8. Visualização de Clientes (só ADM) -->
+                <section class="card" id="clientesPanel" style="display:none">
+                    <header class="card-header">
+                        <span class="card-badge">8</span>
+                        <svg class="card-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9333ea" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                        </svg>
+                        <h2 class="card-title">Visualização de Clientes</h2>
+                        <button class="toggle-btn" data-target="clientesBody" type="button" aria-expanded="true">&#9660;</button>
+                    </header>
+                    <div class="card-body" id="clientesBody">
+                        <div class="info-box">
+                            <span class="info-icon">i</span>
+                            <span>Envie a planilha <strong>.xlsx</strong> com as colunas <strong>ID</strong>, <strong>CLIENTE</strong> e <strong>COORDENADAS</strong> (ex.: <code>-16.0854465,-47.9690715</code>) ou um <strong>KML/KMZ</strong> (pontos ou polígonos). Cada envio <strong>substitui</strong> todos os clientes atuais. Eles aparecem no mapa como casinhas roxas.</span>
+                        </div>
+                        <div class="upload-row">
+                            <input type="file" id="clientesFile" accept=".xlsx,.xls,.csv,.kml,.kmz" aria-label="Selecionar planilha ou KML de clientes">
+                            <button id="clientesUploadBtn" class="btn-primary" type="button">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                    <polyline points="17 8 12 3 7 8"></polyline>
+                                    <line x1="12" y1="3" x2="12" y2="15"></line>
+                                </svg>
+                                Importar Clientes
+                            </button>
+                        </div>
+                        <div class="camada-acoes">
+                            <button id="clientesCentralizarBtn" class="btn-camada" type="button">Centralizar clientes no mapa</button>
+                        </div>
+                        <div id="clientesStatus" class="upload-status" role="status" aria-live="polite"></div>
+                    </div>
+                </section>
+
+                <!-- [NOVO] 9. KML CEOS (só ADM) -->
+                <section class="card" id="ceosPanel" style="display:none">
+                    <header class="card-header">
+                        <span class="card-badge">9</span>
+                        <svg class="card-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <polygon points="12 2 22 8.5 18 21 6 21 2 8.5 12 2"></polygon>
+                        </svg>
+                        <h2 class="card-title">KML CEOS</h2>
+                        <button class="toggle-btn" data-target="ceosBody" type="button" aria-expanded="true">&#9660;</button>
+                    </header>
+                    <div class="card-body" id="ceosBody">
+                        <div class="info-box">
+                            <span class="info-icon">i</span>
+                            <span>Envie o arquivo <strong>.kml</strong> ou <strong>.kmz</strong> com os polígonos das CEOS. Cada envio <strong>substitui</strong> todos os polígonos atuais. As cores vêm do próprio KML.</span>
+                        </div>
+                        <div class="upload-row">
+                            <input type="file" id="ceosFile" accept=".kml,.kmz" aria-label="Selecionar KML CEOS">
+                            <button id="ceosUploadBtn" class="btn-primary" type="button">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                    <polyline points="17 8 12 3 7 8"></polyline>
+                                    <line x1="12" y1="3" x2="12" y2="15"></line>
+                                </svg>
+                                Importar KML
+                            </button>
+                        </div>
+                        <div class="camada-acoes">
+                            <button id="ceosCentralizarBtn" class="btn-camada" type="button">Centralizar polígonos no mapa</button>
+                        </div>
+                        <div id="ceosStatus" class="upload-status" role="status" aria-live="polite"></div>
+                    </div>
+                </section>
+
             </div>
 
             <!-- COLUNA DIREITA — MAPA -->
@@ -647,6 +716,19 @@
                             <line x1="16" y1="6" x2="16" y2="22"></line>
                         </svg>
                         <h2 class="card-title">Mapa</h2>
+                        <!-- [NOVO] liga/desliga camadas de Clientes (8) e CEOS (9) -->
+                        <div class="map-layers" id="mapLayers">
+                            <label class="map-layer-chk" title="Mostrar/ocultar clientes no mapa">
+                                <input type="checkbox" id="chkClientes">
+                                <span class="map-layer-dot dot-clientes"></span>
+                                <span>Clientes <b id="qtdClientes">0</b></span>
+                            </label>
+                            <label class="map-layer-chk" title="Mostrar/ocultar polígonos CEOS no mapa">
+                                <input type="checkbox" id="chkCeos">
+                                <span class="map-layer-dot dot-ceos"></span>
+                                <span>CEOS <b id="qtdCeos">0</b></span>
+                            </label>
+                        </div>
                         <div class="map-tabs">
                             <button class="map-tab" data-layer="mub" type="button" title="MUB (arquivo .mbtiles georreferenciado)">MUB</button>
                             <button class="map-tab" data-layer="satellite" type="button">Satélite</button>
@@ -792,5 +874,6 @@
     <script src="supabase-config.js"></script>
     <script src="script.js"></script>
     <script src="editor-zip.js"></script>
+    <script src="clientes-ceos.js"></script> <!-- [NOVO] campos 8 e 9 -->
 </body>
-</html>
+</html>
