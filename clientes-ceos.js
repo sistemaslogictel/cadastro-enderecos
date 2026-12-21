@@ -24,7 +24,24 @@
         if (typeof showToast === 'function') showToast(titulo, msg, tipo, ms);
         else console.log(`[${tipo}] ${titulo}: ${msg}`);
     };
-    const temSupabase = () => typeof supabaseClient !== 'undefined' && !!supabaseClient;
+    // Pega o client do Supabase de forma tolerante: variável global do supabase-config.js,
+    // window.supabaseClient ou, em último caso, cria um novo com a URL/chave do supabase-config.js.
+    let _sbProprio = null;
+    function sb() {
+        if (typeof supabaseClient !== 'undefined' && supabaseClient) return supabaseClient;
+        if (window.supabaseClient) return window.supabaseClient;
+        if (_sbProprio) return _sbProprio;
+        try {
+            if (window.supabase && typeof window.supabase.createClient === 'function' &&
+                typeof SUPABASE_URL !== 'undefined' && typeof SUPABASE_ANON_KEY !== 'undefined') {
+                _sbProprio = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+                console.warn('[CLIENTES/CEOS] supabaseClient global não encontrado; criei um client próprio.');
+                return _sbProprio;
+            }
+        } catch (e) { console.error('[CLIENTES/CEOS] falha ao criar client:', e); }
+        return null;
+    }
+    const temSupabase = () => !!sb();
     const ehAdm = () => (typeof usuarioEhAdm === 'function' ? usuarioEhAdm() : false);
 
     // ---------- Panes: polígonos ficam ABAIXO dos surveys e casinhas ----------
@@ -85,7 +102,7 @@
     async function buscarTudo(tabela, colunas, filtro) {
         const out = [];
         for (let de = 0; ; de += 1000) {
-            let q = supabaseClient.from(tabela).select(colunas);
+            let q = sb().from(tabela).select(colunas);
             if (filtro) q = filtro(q);
             const { data, error } = await q.order('id', { ascending: true }).range(de, de + 999);
             if (error) throw error;
@@ -154,7 +171,7 @@
 
     async function contarTotalClientes() {
         try {
-            const { count, error } = await supabaseClient.from('clientes_mapa').select('id', { count: 'exact', head: true });
+            const { count, error } = await sb().from('clientes_mapa').select('id', { count: 'exact', head: true });
             if (!error) totalClientes = count || 0;
         } catch (e) { /* só informativo */ }
     }
@@ -437,7 +454,7 @@
         const file = $('clientesFile').files[0];
         if (!ehAdm()) { toast('Sem permissão', 'Apenas administradores podem importar clientes.', 'error'); return; }
         if (!file) { toast('Nenhum arquivo', 'Selecione um .xlsx, .csv, .kml ou .kmz.', 'warning'); return; }
-        if (!temSupabase()) { toast('Erro', 'Supabase não carregado.', 'error'); return; }
+        if (!temSupabase()) { toast('Erro', 'Supabase não carregado. Recarregue com Ctrl+F5 e, se continuar, me mande o console (F12).', 'error', 8000); console.error('[CLIENTES/CEOS] sem client:', { supabaseClient: typeof supabaseClient, windowSupabase: typeof window.supabase, windowClient: !!window.supabaseClient }); return; }
 
         btn.disabled = true;
         status.textContent = 'Lendo arquivo...';
@@ -456,7 +473,7 @@
                 return;
             }
             status.textContent = `Gravando ${validos.length} cliente(s)...`;
-            const { data: gravados, error } = await supabaseClient.rpc('substituir_clientes', { p_dados: validos });
+            const { data: gravados, error } = await sb().rpc('substituir_clientes', { p_dados: validos });
             if (error) throw error;
 
             let msg = `${gravados} cliente(s) gravado(s).`;
@@ -492,7 +509,7 @@
         const file = $('ceosFile').files[0];
         if (!ehAdm()) { toast('Sem permissão', 'Apenas administradores podem importar o KML CEOS.', 'error'); return; }
         if (!file) { toast('Nenhum arquivo', 'Selecione um arquivo .kml ou .kmz.', 'warning'); return; }
-        if (!temSupabase()) { toast('Erro', 'Supabase não carregado.', 'error'); return; }
+        if (!temSupabase()) { toast('Erro', 'Supabase não carregado. Recarregue com Ctrl+F5 e, se continuar, me mande o console (F12).', 'error', 8000); console.error('[CLIENTES/CEOS] sem client:', { supabaseClient: typeof supabaseClient, windowSupabase: typeof window.supabase, windowClient: !!window.supabaseClient }); return; }
 
         btn.disabled = true;
         status.textContent = 'Lendo KML...';
@@ -515,7 +532,7 @@
                 return;
             }
             status.textContent = `Gravando ${linhas.length} polígono(s)...`;
-            const { data: gravados, error } = await supabaseClient.rpc('substituir_ceos', { p_dados: linhas });
+            const { data: gravados, error } = await sb().rpc('substituir_ceos', { p_dados: linhas });
             if (error) throw error;
 
             const ignorados = pms.length - linhas.length;
