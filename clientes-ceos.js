@@ -7,7 +7,7 @@
 //    Aparecem como casinhas roxas (só o contorno, translúcidas).
 //    Igual ao IBGE: só aparecem os clientes do CEP do logradouro escolhido no roteiro (passos 1 e 2).
 // 9. KML CEOS: KML/KMZ de polígonos → public.ceos_poligonos, desenhados com a cor do próprio KML.
-// Cada upload APAGA a base anterior e grava a nova (funções substituir_clientes / substituir_ceos).
+// Cada upload APAGA a base anterior e grava a nova (clientes: lotes clientes_lote_* / CEOS: substituir_ceos).
 // Os checkboxes no cabeçalho do mapa ligam/desligam cada camada.
 // ============================================
 (function camadasClientesCeos() {
@@ -857,6 +857,37 @@
         return { validos, invalidas: [], semGeo };
     }
 
+    // Envia os clientes em lotes (o Supabase corta chamadas da API que passam de ~8 s).
+    // 1) inicia um lote  2) manda pedaços de 5 mil para o rascunho  3) publica: troca a base de uma vez.
+    // Se falhar antes do passo 3, a base atual não é tocada.
+    async function enviarClientesEmLotes(validos, progresso) {
+        const TAM = 5000;
+        const { data: lote, error: e1 } = await sb().rpc('clientes_lote_iniciar');
+        if (e1) {
+            if (/clientes_lote_iniciar|function .* does not exist|PGRST202/i.test((e1.message || '') + (e1.code || ''))) {
+                throw new Error('Rode o SQL clientes_upload_lotes.sql no Supabase antes de importar.');
+            }
+            throw e1;
+        }
+        let enviados = 0;
+        for (let i = 0; i < validos.length; i += TAM) {
+            const pedaco = validos.slice(i, i + TAM);
+            let tentativa = 0;
+            for (;;) {
+                const { error } = await sb().rpc('clientes_lote_inserir', { p_lote: lote, p_dados: pedaco });
+                if (!error) break;
+                if (++tentativa >= 3) throw error;              // até 3 tentativas por lote (rede instável)
+                await new Promise(r => setTimeout(r, 1500 * tentativa));
+            }
+            enviados += pedaco.length;
+            progresso(`Enviando... ${enviados.toLocaleString('pt-BR')} de ${validos.length.toLocaleString('pt-BR')} cliente(s)`);
+        }
+        progresso('Publicando a nova base de clientes...');
+        const { data: gravados, error: e3 } = await sb().rpc('clientes_lote_publicar', { p_lote: lote });
+        if (e3) throw e3;
+        return gravados;
+    }
+
     // ============================================
     // UPLOAD — 8. CLIENTES
     // ============================================
@@ -884,9 +915,7 @@
                 status.textContent = 'Importação cancelada.';
                 return;
             }
-            status.textContent = `Gravando ${validos.length} cliente(s)...`;
-            const { data: gravados, error } = await sb().rpc('substituir_clientes', { p_dados: validos });
-            if (error) throw error;
+            const gravados = await enviarClientesEmLotes(validos, (txt) => { status.textContent = txt; });
 
             let msg = `${gravados} cliente(s) gravado(s).`;
             if (invalidas.length) msg += ` ${invalidas.length} linha(s) com coordenada inválida ignorada(s): ${invalidas.slice(0, 15).join(', ')}${invalidas.length > 15 ? '...' : ''}.`;
