@@ -790,12 +790,16 @@
             <button class="ia-mode" type="button" data-modo="espacializacao" title="Alinhar surveys em uma linha mantendo as distâncias">
                 <span class="ia-mode-ico" aria-hidden="true">📐</span><span>Espacializar</span>
             </button>
+            <!-- [NOVO] visualizar clientes por CEOS -->
+            <button class="ia-mode" type="button" data-modo="ceos" title="Ver clientes por CEOS (ignora o CEP do roteiro)">
+                <span class="ia-mode-ico" aria-hidden="true">🗺️</span><span>CEOS</span>
+            </button>
         </div>
 
         <div class="ia-chat-body" id="iaChatBody"></div>
 
         <div class="ia-chat-footer" id="iaChatFooter">
-            <input type="text" id="iaChatInput" placeholder="Ou digite: IBGE, padrões, linhas, espacializar" autocomplete="off">
+            <input type="text" id="iaChatInput" placeholder="Ou digite: IBGE, padrões, linhas, espacializar, CEOS" autocomplete="off">
             <button id="iaChatSendBtn" type="button" title="Enviar" aria-label="Enviar">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <line x1="22" y1="2" x2="11" y2="13"></line>

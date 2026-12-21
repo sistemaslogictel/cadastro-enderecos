@@ -52,16 +52,173 @@
     map.getPane('clientesPolyPane').style.pointerEvents = 'none';
     map.createPane('clientesPane');
     map.getPane('clientesPane').style.zIndex = 590;          // markerPane (surveys/IBGE) é 600
+    map.getPane('clientesPane').style.pointerEvents = 'none';
 
-    const camadaClientes = L.layerGroup();
+    // ============================================
+    // CAMADA DE CASINHAS EM CANVAS (OTIMIZADA)
+    // Em vez de 1 marcador HTML por cliente (pesado com milhares), desenha todas as casinhas
+    // num único <canvas>, só as que estão na área visível, num único traço (1 stroke por quadro).
+    // Clique e "hover" são calculados pela distância ao ponto mais próximo.
+    // ============================================
+    const CamadaCasasCanvas = L.Layer.extend({
+        options: { pane: 'clientesPane', padding: 0.25, cor: '#9333ea' },
+        initialize(opts) {
+            L.setOptions(this, opts);
+            this._dados = [];
+            this._vx = []; this._vy = []; this._vi = [];   // pontos desenhados (coordenadas de layer) → índice em _dados
+            this._tam = 7;
+            this._raf = null;
+        },
+        setDados(dados) {
+            this._dados = dados || [];
+            this._fecharDica();
+            if (this._map) this._redesenhar();
+            return this;
+        },
+        getDados() { return this._dados; },
+        onAdd(map) {
+            this._canvas = L.DomUtil.create('canvas', 'clientes-canvas leaflet-zoom-hide');
+            this._canvas.style.pointerEvents = 'none';
+            this._canvas.style.position = 'absolute';
+            this.getPane().appendChild(this._canvas);
+            map.on('moveend zoomend resize viewreset', this._redesenhar, this);
+            map.on('click', this._aoClicar, this);
+            map.on('mousemove', this._aoMover, this);
+            map.on('mouseout', this._fecharDica, this);
+            this._redesenhar();
+        },
+        onRemove(map) {
+            map.off('moveend zoomend resize viewreset', this._redesenhar, this);
+            map.off('click', this._aoClicar, this);
+            map.off('mousemove', this._aoMover, this);
+            map.off('mouseout', this._fecharDica, this);
+            this._fecharDica();
+            L.DomUtil.remove(this._canvas);
+            this._canvas = null;
+        },
+        _redesenhar() {
+            const map = this._map;
+            if (!map || !this._canvas) return;
+            const size = map.getSize();
+            const p = this.options.padding;
+            const min = map.containerPointToLayerPoint([-size.x * p, -size.y * p]).round();
+            const w = Math.round(size.x * (1 + 2 * p));
+            const h = Math.round(size.y * (1 + 2 * p));
+            const dpr = window.devicePixelRatio || 1;
+            const cv = this._canvas;
+            cv.width = w * dpr; cv.height = h * dpr;
+            cv.style.width = w + 'px'; cv.style.height = h + 'px';
+            L.DomUtil.setPosition(cv, min);
+            const ctx = cv.getContext('2d');
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.clearRect(0, 0, w, h);
+
+            const z = map.getZoom();
+            let s = z >= 17 ? 9 : z >= 15 ? 7 : z >= 13 ? 5 : 3;
+            this._tam = s;
+            const llb = L.latLngBounds(map.layerPointToLatLng(min), map.layerPointToLatLng(min.add([w, h])));
+            const sul = llb.getSouth(), norte = llb.getNorth(), oeste = llb.getWest(), leste = llb.getEast();
+
+            // 1) só os pontos dentro da área visível (+ margem) são projetados
+            const vx = [], vy = [], vi = [];
+            const d = this._dados;
+            for (let i = 0; i < d.length; i++) {
+                const c = d[i];
+                const lat = c.latitude, lng = c.longitude;
+                if (lat < sul || lat > norte || lng < oeste || lng > leste) continue;   // fora da tela: nem projeta
+                const lp = map.latLngToLayerPoint([lat, lng]);
+                vx.push(lp.x); vy.push(lp.y); vi.push(i);
+            }
+            // 2) desenho em lotes: um único path gigante deixa o canvas MUITO lento (segundos);
+            //    lotes de 250 desenham 30 mil casinhas em poucos ms. Com muitos pontos na tela, vira bolinha.
+            const bolinha = s <= 3 || vx.length > 8000;
+            if (bolinha && s > 3) { s = 3; this._tam = 3; }
+            ctx.strokeStyle = this.options.cor;
+            ctx.globalAlpha = 0.75;
+            ctx.lineWidth = s >= 7 ? 1.8 : 1.3;
+            ctx.lineJoin = 'round';
+            const LOTE = 250;
+            for (let ini = 0; ini < vx.length; ini += LOTE) {
+                ctx.beginPath();
+                const fim = Math.min(ini + LOTE, vx.length);
+                for (let k = ini; k < fim; k++) {
+                    const x = vx[k] - min.x, y = vy[k] - min.y;
+                    if (bolinha) { ctx.moveTo(x + s, y); ctx.arc(x, y, s, 0, Math.PI * 2); continue; }
+                    // casinha (só contorno), com a base no ponto
+                    ctx.moveTo(x, y - 2 * s);
+                    ctx.lineTo(x + s, y - 1.1 * s);
+                    ctx.lineTo(x + 0.75 * s, y - 1.1 * s);
+                    ctx.lineTo(x + 0.75 * s, y);
+                    ctx.lineTo(x - 0.75 * s, y);
+                    ctx.lineTo(x - 0.75 * s, y - 1.1 * s);
+                    ctx.lineTo(x - s, y - 1.1 * s);
+                    ctx.closePath();
+                }
+                ctx.stroke();
+            }
+            this._vx = vx; this._vy = vy; this._vi = vi;
+        },
+        _maisProximo(lp) {
+            const s = this._tam;
+            const lim = (s + 6) * (s + 6);
+            let melhor = -1, dMin = lim;
+            const cx = lp.x, cy = lp.y + (s > 3 ? s : 0);   // a casinha é desenhada ACIMA do ponto: compara o mouse com o centro dela
+            for (let k = 0; k < this._vx.length; k++) {
+                const dx = this._vx[k] - cx, dy = this._vy[k] - cy;
+                const d2 = dx * dx + dy * dy;
+                if (d2 <= dMin) { dMin = d2; melhor = this._vi[k]; }
+            }
+            return melhor >= 0 ? this._dados[melhor] : null;
+        },
+        _aoClicar(e) {
+            if (typeof _modoIA !== 'undefined' && _modoIA) return;   // modo da IA ativo: o clique é dele
+            const c = this._maisProximo(e.layerPoint);
+            if (!c) return;
+            this._fecharDica();
+            L.popup({ offset: [0, -this._tam * 1.5] }).setLatLng([c.latitude, c.longitude]).setContent(popupCliente(c)).openOn(this._map);
+        },
+        _aoMover(e) {
+            this._ultimoPonto = e.layerPoint;          // guarda sempre a posição mais recente do mouse
+            if (this._raf) return;                     // e processa no máximo 1x por quadro
+            this._raf = requestAnimationFrame(() => {
+                this._raf = null;
+                if (!this._map || !this._ultimoPonto) return;
+                const c = this._maisProximo(this._ultimoPonto);
+                const cont = this._map.getContainer();
+                if (!c) { this._fecharDica(); return; }
+                if (!(typeof _modoIA !== 'undefined' && _modoIA)) { cont.style.cursor = 'pointer'; this._cursor = true; }
+                if (this._dicaDe === c) return;
+                this._dicaDe = c;
+                if (!this._dica) this._dica = L.tooltip({ direction: 'top', className: 'cliente-dica' });
+                this._dica.setLatLng([c.latitude, c.longitude]).setContent(esc(tituloCliente(c)));
+                this._dica.options.offset = [0, -this._tam * 2];
+                if (!this._map.hasLayer(this._dica)) this._dica.addTo(this._map);
+            });
+        },
+        _fecharDica() {
+            if (this._dica && this._map && this._map.hasLayer(this._dica)) this._map.removeLayer(this._dica);
+            this._dicaDe = null;
+            if (this._cursor && this._map) { this._map.getContainer().style.cursor = ''; this._cursor = false; }
+        }
+    });
+
+    const casasClientes = new CamadaCasasCanvas();
+    const poligonosClientes = L.layerGroup();
+    const camadaClientes = L.layerGroup([casasClientes, poligonosClientes]);
     const camadaCeos = L.featureGroup();
-    let qtdClientes = 0;        // clientes exibidos (do CEP do roteiro)
+    let qtdClientes = 0;        // clientes exibidos (do CEP do roteiro ou das CEOS escolhidas)
     let totalClientes = 0;      // clientes na base inteira
     let cepClientes = '';       // CEP que está sendo exibido
     let seqClientes = 0;        // descarta respostas antigas quando o usuário troca de logradouro
     let qtdCeos = 0;
     let visClientes = localStorage.getItem('clientesVisivel') !== '0';
     let visCeos = localStorage.getItem('ceosVisivel') !== '0';
+
+    // ---------- Modo CEOS (chat da IA) ----------
+    let ceosLista = [];         // { id, nome, cor, poly, bbox, geometria, estiloOriginal }
+    let versaoCeos = 0;         // muda a cada recarga dos polígonos (invalida o cruzamento cliente × CEOS)
+    let cacheTodos = null;      // todos os clientes (carregado só no modo CEOS)
+    let modoCeos = null;        // { sel: Set<id>, fora: bool, painel, qtdEl }
 
     // ============================================
     // CHECKBOXES NO CABEÇALHO DO MAPA
@@ -76,7 +233,9 @@
         if ($('qtdClientes')) $('qtdClientes').textContent = qtdClientes.toLocaleString('pt-BR');
         const chip = $('chkClientes')?.closest('label');
         if (chip) {
-            chip.title = cepClientes
+            chip.title = modoCeos
+                ? `Modo CEOS (chat da IA) • ${totalClientes.toLocaleString('pt-BR')} na base`
+                : cepClientes
                 ? `Clientes do CEP ${cepClientes.replace(/^(\d{5})(\d{3})$/, '$1-$2')} • ${totalClientes.toLocaleString('pt-BR')} na base`
                 : `Escolha um logradouro (passos 1 e 2) para ver os clientes do CEP • ${totalClientes.toLocaleString('pt-BR')} na base`;
         }
@@ -126,39 +285,36 @@
     // ============================================
     // CLIENTES — DESENHO
     // ============================================
-    const CASA_PATH = 'M16 1 L1 15 L1 17 L5 17 L5 33 L12 33 L12 24 L20 24 L20 33 L27 33 L27 17 L31 17 L31 15 Z';
-    const svgCliente = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 34"><path d="${CASA_PATH}" fill="none" stroke="#9333ea" stroke-width="2.4" stroke-linejoin="round"/></svg>`;
-    const iconeCliente = L.divIcon({
-        className: 'cliente-marker',
-        html: svgCliente,
-        iconSize: [20, 22], iconAnchor: [10, 22], popupAnchor: [0, -20], tooltipAnchor: [0, -18]
-    });
+    const fmtCep = (c) => (c ? String(c).replace(/^(\d{5})(\d{3})$/, '$1-$2') : '-');
+    const tituloCliente = (c) => [c.id_cliente, c.cliente].filter(v => v != null && v !== '').join(' — ') || 'Cliente';
+    function popupCliente(c) {
+        const nomesCeos = (c._ceos && c._ceos.length)
+            ? c._ceos.map(id => (ceosLista.find(x => x.id === id) || {}).nome || '').filter(Boolean).map(n => esc(n).replace(/\r?\n/g, ' ')).join('<br>')
+            : (c._ceos ? 'Fora de CEOS' : '');
+        return `<strong>Cliente</strong><br>` +
+            `<b>ID:</b> ${esc(c.id_cliente || '-')}<br>` +
+            `<b>Cliente:</b> ${esc(c.cliente || '-')}<br>` +
+            `<b>CEP:</b> ${esc(fmtCep(c.cep))}<br>` +
+            (nomesCeos ? `<b>CEOS:</b> ${nomesCeos}<br>` : '') +
+            `<small>${Number(c.latitude).toFixed(7)}, ${Number(c.longitude).toFixed(7)}</small>`;
+    }
 
-    function desenharClientes(linhas) {
-        camadaClientes.clearLayers();
-        linhas.forEach(c => {
-            if (c.latitude == null || c.longitude == null) return;
-            const titulo = [c.id_cliente, c.cliente].filter(v => v != null && v !== '').join(' — ');
-            const m = L.marker([c.latitude, c.longitude], {
-                icon: iconeCliente, pane: 'clientesPane', zIndexOffset: -2000, keyboard: false
+    function desenharClientes(linhas, opcoes = {}) {
+        const validos = linhas.filter(c => c.latitude != null && c.longitude != null);
+        casasClientes.setDados(validos);
+        poligonosClientes.clearLayers();
+        // contorno tracejado dos clientes vindos de KML com polígono (só em volumes pequenos, para não pesar)
+        if (opcoes.poligonos !== false && validos.length <= 2000) {
+            validos.forEach(c => {
+                if (Array.isArray(c.poligono) && c.poligono.length) {
+                    poligonosClientes.addLayer(L.polygon(c.poligono, {
+                        pane: 'clientesPolyPane', interactive: false,
+                        color: '#9333ea', weight: 1.5, opacity: 0.7, dashArray: '4 4', fill: false
+                    }));
+                }
             });
-            m.bindTooltip(esc(titulo || 'Cliente'), { direction: 'top' });
-            m.bindPopup(
-                `<strong>Cliente</strong><br>` +
-                `<b>ID:</b> ${esc(c.id_cliente || '-')}<br>` +
-                `<b>Cliente:</b> ${esc(c.cliente || '-')}<br>` +
-                `<b>CEP:</b> ${esc(c.cep ? String(c.cep).replace(/^(\d{5})(\d{3})$/, '$1-$2') : '-')}<br>` +
-                `<small>${Number(c.latitude).toFixed(7)}, ${Number(c.longitude).toFixed(7)}</small>`
-            );
-            camadaClientes.addLayer(m);
-            if (Array.isArray(c.poligono) && c.poligono.length) {
-                camadaClientes.addLayer(L.polygon(c.poligono, {
-                    pane: 'clientesPolyPane', interactive: false,
-                    color: '#9333ea', weight: 1.5, opacity: 0.7, dashArray: '4 4', fill: false
-                }));
-            }
-        });
-        qtdClientes = linhas.length;
+        }
+        qtdClientes = validos.length;
         atualizarContadores();
     }
 
@@ -179,6 +335,7 @@
     // Busca só os clientes do CEP do roteiro. Sem logradouro escolhido, a camada fica vazia (igual ao IBGE).
     async function carregarClientes() {
         if (!temSupabase()) return;
+        if (modoCeos) return;                    // modo CEOS ignora o CEP do roteiro
         const seq = ++seqClientes;
         const cep8 = cepDoRoteiro();
         try {
@@ -203,6 +360,8 @@
     // ============================================
     function desenharCeos(linhas) {
         camadaCeos.clearLayers();
+        ceosLista = [];
+        versaoCeos++;
         linhas.forEach(p => {
             if (!Array.isArray(p.geometria) || !p.geometria.length) return;
             const poly = L.polygon(p.geometria, {
@@ -217,6 +376,12 @@
             });
             poly.bindTooltip(esc(p.nome || 'CEOS').replace(/\r?\n/g, '<br>'), { sticky: true });
             camadaCeos.addLayer(poly);
+            ceosLista.push({
+                id: p.id, nome: p.nome || ('CEOS ' + p.id), geometria: p.geometria, poly,
+                cor: /^#[0-9a-f]{6}$/i.test(p.cor_preenchimento || '') ? p.cor_preenchimento : '#22c55e',
+                bbox: bboxGeometria(p.geometria),
+                estiloOriginal: { weight: poly.options.weight, opacity: poly.options.opacity, fillOpacity: poly.options.fillOpacity }
+            });
         });
         qtdCeos = linhas.length;
         atualizarContadores();
@@ -231,6 +396,253 @@
             console.error('[CEOS] não foi possível carregar:', err);
             avisoLeitura('polígonos CEOS', err);
         }
+    }
+
+    // ============================================
+    // MODO CEOS (CHAT DA IA)
+    // Ignora o CEP do roteiro e mostra os clientes das CEOS marcadas (e/ou os "fora de CEOS").
+    // Todos os clientes são baixados uma vez (só as colunas leves, em páginas paralelas) e
+    // cruzados com os polígonos no navegador (bbox + ponto-no-polígono), o que é instantâneo
+    // mesmo com dezenas de milhares de pontos. O desenho usa a camada em canvas acima.
+    // ============================================
+    function bboxGeometria(geo) {
+        let s = 90, n = -90, o = 180, l = -180;
+        (geo || []).forEach(poly => (poly[0] || []).forEach(([lat, lng]) => {
+            if (lat < s) s = lat; if (lat > n) n = lat; if (lng < o) o = lng; if (lng > l) l = lng;
+        }));
+        return { s, n, o, l };
+    }
+    function pontoNoAnel(lat, lng, anel) {
+        let dentro = false;
+        for (let i = 0, j = anel.length - 1; i < anel.length; j = i++) {
+            const yi = anel[i][0], xi = anel[i][1], yj = anel[j][0], xj = anel[j][1];
+            if (((yi > lat) !== (yj > lat)) && (lng < (xj - xi) * (lat - yi) / (yj - yi) + xi)) dentro = !dentro;
+        }
+        return dentro;
+    }
+    function pontoNaCeos(lat, lng, c) {
+        const b = c.bbox;
+        if (lat < b.s || lat > b.n || lng < b.o || lng > b.l) return false;
+        return c.geometria.some(poly => pontoNoAnel(lat, lng, poly[0]) && !poly.slice(1).some(furo => pontoNoAnel(lat, lng, furo)));
+    }
+
+    async function carregarTodosClientes() {
+        if (cacheTodos) return cacheTodos;
+        await contarTotalClientes();
+        const colunas = 'id, id_cliente, cliente, cep, latitude, longitude';
+        const PAG = 1000, PARALELO = 4;
+        const paginas = Math.max(1, Math.ceil(totalClientes / PAG));
+        const out = new Array(paginas);
+        for (let i = 0; i < paginas; i += PARALELO) {
+            const lote = [];
+            for (let k = i; k < Math.min(i + PARALELO, paginas); k++) {
+                lote.push(sb().from('clientes_mapa').select(colunas).order('id', { ascending: true })
+                    .range(k * PAG, k * PAG + PAG - 1)
+                    .then(({ data, error }) => { if (error) throw error; out[k] = data || []; }));
+            }
+            await Promise.all(lote);
+            if (modoCeos && modoCeos.statusEl) modoCeos.statusEl.textContent = `Carregando clientes... ${Math.min((i + PARALELO) * PAG, totalClientes).toLocaleString('pt-BR')} de ${totalClientes.toLocaleString('pt-BR')}`;
+        }
+        cacheTodos = out.flat().filter(c => c.latitude != null && c.longitude != null);
+        cacheTodos._versaoCeos = -1;
+        return cacheTodos;
+    }
+
+    // Cruza cada cliente com as CEOS (só refaz se os polígonos mudaram)
+    function cruzarClientesCeos() {
+        if (!cacheTodos || cacheTodos._versaoCeos === versaoCeos) return;
+        for (let i = 0; i < cacheTodos.length; i++) {
+            const c = cacheTodos[i];
+            const ids = [];
+            for (let k = 0; k < ceosLista.length; k++) if (pontoNaCeos(c.latitude, c.longitude, ceosLista[k])) ids.push(ceosLista[k].id);
+            c._ceos = ids;
+        }
+        cacheTodos._versaoCeos = versaoCeos;
+    }
+
+    function contagemPorCeos() {
+        const cont = new Map(ceosLista.map(c => [c.id, 0]));
+        let fora = 0;
+        cacheTodos.forEach(c => { if (!c._ceos.length) fora++; else c._ceos.forEach(id => cont.set(id, (cont.get(id) || 0) + 1)); });
+        return { cont, fora };
+    }
+
+    function salvarSelecaoCeos() {
+        if (!modoCeos) return;
+        localStorage.setItem('ceosSelecao', JSON.stringify({ sel: [...modoCeos.sel], fora: modoCeos.fora }));
+    }
+
+    function destacarCeosSelecionadas() {
+        ceosLista.forEach(c => {
+            const o = c.estiloOriginal;
+            if (!modoCeos) { c.poly.setStyle(o); return; }
+            const on = modoCeos.sel.has(c.id);
+            c.poly.setStyle(on
+                ? { weight: 3, opacity: 1, fillOpacity: o.fillOpacity }
+                : { weight: 1, opacity: 0.35, fillOpacity: Math.min(0.08, o.fillOpacity) });
+        });
+    }
+
+    function aplicarFiltroCeos() {
+        if (!modoCeos || !cacheTodos) return;
+        const { sel, fora } = modoCeos;
+        const pts = cacheTodos.filter(c => (c._ceos.length ? c._ceos.some(id => sel.has(id)) : fora));
+        desenharClientes(pts, { poligonos: false });
+        destacarCeosSelecionadas();
+        if (modoCeos.qtdEl) modoCeos.qtdEl.textContent = pts.length.toLocaleString('pt-BR');
+        salvarSelecaoCeos();
+    }
+
+    function desativarPainelCeos(painel) {
+        if (!painel) return;
+        painel.classList.add('ceos-painel-encerrado');
+        painel.querySelectorAll('input, button').forEach(el => { el.disabled = true; });
+    }
+
+    function marcarBotaoCeos(ativo) {
+        document.querySelectorAll('#iaModes .ia-mode[data-modo="ceos"]').forEach(b => b.classList.toggle('ceos-ativo', ativo));
+    }
+
+    async function iniciarModoCeos() {
+        if (typeof abrirChatIA === 'function') abrirChatIA();
+        const falar = (html) => (typeof escreverMensagemIA === 'function' ? escreverMensagemIA(html, 300) : toast('CEOS', html));
+        if (!temSupabase()) { falar('Não consegui conectar ao Supabase. Recarregue a página (Ctrl+F5).'); return; }
+        if (!ceosLista.length) await carregarCeos();
+        if (!ceosLista.length) { falar('Ainda não há polígonos CEOS. Importe o KML no <strong>campo 9</strong> e tente de novo.'); return; }
+        if (typeof iaMensagemInterativa !== 'function') return;
+
+        // se já havia um painel CEOS aberto, ele é substituído por este
+        const anterior = modoCeos;
+        if (anterior) desativarPainelCeos(anterior.painel);
+
+        let salvo = {};
+        try { salvo = JSON.parse(localStorage.getItem('ceosSelecao') || '{}'); } catch (e) { salvo = {}; }
+        const idsValidos = new Set(ceosLista.map(c => c.id));
+        modoCeos = {
+            sel: anterior ? anterior.sel : new Set((salvo.sel || []).filter(id => idsValidos.has(id))),
+            fora: anterior ? anterior.fora : !!salvo.fora
+        };
+        marcarBotaoCeos(true);
+        visClientes = true;
+        localStorage.setItem('clientesVisivel', '1');
+        aplicarVisibilidade();
+
+        const painel = iaMensagemInterativa(`
+            <div class="ia-card-title">🗺️ Visualizar por CEOS</div>
+            <small>O CEP do roteiro é ignorado. Marque as CEOS que quer ver no mapa.</small>
+            <div class="ceos-status" data-status>Carregando clientes...</div>`);
+        modoCeos.painel = painel;
+        modoCeos.statusEl = painel.querySelector('[data-status]');
+
+        try {
+            await carregarTodosClientes();
+            cruzarClientesCeos();
+        } catch (err) {
+            console.error('[CEOS] erro ao carregar clientes:', err);
+            modoCeos.statusEl.textContent = 'Erro ao carregar os clientes: ' + (err.message || err);
+            avisoLeitura('clientes', err);
+            return;
+        }
+        if (!modoCeos || modoCeos.painel !== painel) return;   // usuário encerrou/reabriu no meio
+
+        const { cont, fora } = contagemPorCeos();
+        const ordenadas = [...ceosLista].sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt', { numeric: true }));
+        const itens = ordenadas.map(c => `
+            <label class="ceos-item">
+                <input type="checkbox" data-id="${c.id}" ${modoCeos.sel.has(c.id) ? 'checked' : ''}>
+                <span class="ceos-cor" style="background:${c.cor}"></span>
+                <span class="ceos-nome">${esc(c.nome).replace(/\r?\n/g, ' · ')}</span>
+                <span class="ceos-qtd">${(cont.get(c.id) || 0).toLocaleString('pt-BR')}</span>
+            </label>`).join('');
+
+        painel.innerHTML = `
+            <div class="ia-card-title">🗺️ Visualizar por CEOS</div>
+            <small>O CEP do roteiro é ignorado. Marque as CEOS que quer ver no mapa.</small>
+            <div class="ia-stats">
+                <span class="ia-stat">Na base <strong>${cacheTodos.length.toLocaleString('pt-BR')}</strong></span>
+                <span class="ia-stat ia-stat-destaque">No mapa <strong data-qtd>0</strong></span>
+            </div>
+            <label class="ceos-item ceos-todas"><input type="checkbox" data-todas> <strong>Todas as CEOS</strong></label>
+            <div class="ceos-lista">${itens}</div>
+            <label class="ceos-item ceos-fora">
+                <input type="checkbox" data-fora ${modoCeos.fora ? 'checked' : ''}>
+                <span class="ceos-cor ceos-cor-fora"></span>
+                <span class="ceos-nome">Fora de CEOS</span>
+                <span class="ceos-qtd">${fora.toLocaleString('pt-BR')}</span>
+            </label>
+            <div class="ia-msg-actions">
+                <button class="ia-btn ia-btn-secondary" data-acao="centralizar" type="button">🎯 Centralizar</button>
+                <button class="ia-btn ia-btn-secondary" data-acao="encerrar" type="button">Voltar ao CEP</button>
+            </div>`;
+        modoCeos.qtdEl = painel.querySelector('[data-qtd]');
+        if (typeof iaChatBody !== 'undefined' && iaChatBody) iaChatBody.scrollTop = iaChatBody.scrollHeight;
+
+        const chkTodas = painel.querySelector('[data-todas]');
+        const chkItens = [...painel.querySelectorAll('input[data-id]')];
+        const sincTodas = () => { chkTodas.checked = chkItens.length > 0 && chkItens.every(i => i.checked); };
+        sincTodas();
+
+        let agendado = null;
+        const reaplicar = () => {           // agrupa vários cliques seguidos num redesenho só
+            if (agendado) return;
+            agendado = requestAnimationFrame(() => { agendado = null; aplicarFiltroCeos(); });
+        };
+        chkItens.forEach(inp => inp.addEventListener('change', () => {
+            const id = Number(inp.dataset.id);
+            if (inp.checked) modoCeos.sel.add(id); else modoCeos.sel.delete(id);
+            sincTodas();
+            reaplicar();
+        }));
+        chkTodas.addEventListener('change', () => {
+            chkItens.forEach(inp => {
+                inp.checked = chkTodas.checked;
+                const id = Number(inp.dataset.id);
+                if (chkTodas.checked) modoCeos.sel.add(id); else modoCeos.sel.delete(id);
+            });
+            reaplicar();
+        });
+        painel.querySelector('[data-fora]').addEventListener('change', (e) => { modoCeos.fora = e.target.checked; reaplicar(); });
+        painel.querySelector('[data-acao="centralizar"]').addEventListener('click', () => centralizarClientesVisiveis());
+        painel.querySelector('[data-acao="encerrar"]').addEventListener('click', () => {
+            if (typeof escreverMensagemUser === 'function') escreverMensagemUser('Voltar ao CEP');
+            encerrarModoCeos();
+        });
+
+        aplicarFiltroCeos();
+        if (!modoCeos.sel.size && !modoCeos.fora) {
+            falar('Marque uma ou mais CEOS (ou <strong>Fora de CEOS</strong>) para mostrar os clientes no mapa.');
+        }
+    }
+
+    function encerrarModoCeos(silencioso) {
+        if (!modoCeos) return;
+        desativarPainelCeos(modoCeos.painel);
+        modoCeos = null;
+        marcarBotaoCeos(false);
+        destacarCeosSelecionadas();
+        cepClientes = '';
+        desenharClientes([]);
+        carregarClientes();
+        if (!silencioso && typeof escreverMensagemIA === 'function') {
+            escreverMensagemIA('Voltei para a visualização por <strong>CEP do roteiro</strong>: só aparecem os clientes do CEP do logradouro escolhido.', 300);
+        }
+    }
+
+    function centralizarClientesVisiveis() {
+        const d = casasClientes.getDados();
+        if (!d.length) { toast('Nada para mostrar', 'Nenhum cliente visível no momento.', 'warning'); return; }
+        let s = 90, n = -90, o = 180, l = -180;
+        d.forEach(c => { if (c.latitude < s) s = c.latitude; if (c.latitude > n) n = c.latitude; if (c.longitude < o) o = c.longitude; if (c.longitude > l) l = c.longitude; });
+        map.fitBounds([[s, o], [n, l]], { padding: [30, 30], maxZoom: 17 });
+    }
+
+    // "CEOS", "ver ceos", "modo ceos", "ceo", "ceso"... (tolera erros de digitação, igual ao IBGE)
+    function intencaoCeos(txt) {
+        const n = String(txt || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+        if (!n) return false;
+        if (n.replace(/\s/g, '').includes('ceos')) return true;
+        const dist = typeof _distEdicao === 'function' ? _distEdicao : null;
+        return !!dist && n.split(' ').some(t => t.length >= 3 && t.length <= 5 && t !== 'caso' && dist(t, 'ceos') <= 1);
     }
 
     // ============================================
@@ -484,12 +896,14 @@
             toast('Clientes importados', `${gravados} cliente(s) no mapa.`, 'success');
             $('clientesFile').value = '';
 
+            cacheTodos = null;                       // a base mudou: o modo CEOS recarrega tudo
             await contarTotalClientes();
+            if (modoCeos) { await iniciarModoCeos(); return; }
             await carregarClientes();
             visClientes = true;
             localStorage.setItem('clientesVisivel', '1');
             aplicarVisibilidade();
-            if (cepClientes) centralizar(camadaClientes);
+            if (cepClientes) centralizarClientesVisiveis();
             else toast('Clientes', 'Escolha um logradouro nos passos 1 e 2 para ver os clientes do CEP no mapa.', 'info', 6000);
         } catch (err) {
             console.error('[CLIENTES] erro na importação:', err);
@@ -540,6 +954,10 @@
             toast('KML CEOS importado', `${gravados} polígono(s) no mapa.`, 'success');
             $('ceosFile').value = '';
 
+            if (modoCeos) {
+                encerrarModoCeos(true);
+                if (typeof escreverMensagemIA === 'function') escreverMensagemIA('Os polígonos CEOS foram substituídos. Clique em <strong>CEOS</strong> de novo para escolher as novas.', 300);
+            }
             await carregarCeos();
             visCeos = true;
             localStorage.setItem('ceosVisivel', '1');
@@ -568,8 +986,8 @@
     }
     $('clientesCentralizarBtn')?.addEventListener('click', () => {
         if (!visClientes) { visClientes = true; localStorage.setItem('clientesVisivel', '1'); aplicarVisibilidade(); }
-        if (!cepClientes) { toast('Clientes', 'Escolha um logradouro nos passos 1 e 2 para ver os clientes do CEP.', 'warning'); return; }
-        centralizar(camadaClientes);
+        if (!cepClientes && !modoCeos) { toast('Clientes', 'Escolha um logradouro nos passos 1 e 2 (ou use o modo CEOS no chat da IA).', 'warning'); return; }
+        centralizarClientesVisiveis();
     });
     $('ceosCentralizarBtn')?.addEventListener('click', () => {
         if (!visCeos) { visCeos = true; localStorage.setItem('ceosVisivel', '1'); aplicarVisibilidade(); }
@@ -605,6 +1023,29 @@
         };
     } else {
         console.warn('[CLIENTES] atualizarCamadaIbge não encontrada: o filtro por CEP não acompanhará a troca de logradouro.');
+    }
+
+    // Gancho no chat da IA: botão "CEOS" (data-modo="ceos") e comando digitado "CEOS".
+    // Também sem alterar o script.js: embrulha executarModoIA e processarComandoChatIA.
+    if (typeof NOMES_MODO_IA === 'object' && NOMES_MODO_IA) NOMES_MODO_IA.ceos = 'Visualizar por CEOS';
+    if (typeof window.executarModoIA === 'function') {
+        const originalModo = window.executarModoIA;
+        window.executarModoIA = function (modo) {
+            const r = originalModo.apply(this, arguments);   // encerra marcações de outros modos, como sempre
+            if (modo === 'ceos') iniciarModoCeos();
+            return r;
+        };
+    }
+    if (typeof window.processarComandoChatIA === 'function') {
+        const originalCmd = window.processarComandoChatIA;
+        window.processarComandoChatIA = function (txt) {
+            if (intencaoCeos(txt)) {
+                if (typeof escreverMensagemUser === 'function') escreverMensagemUser(txt);
+                iniciarModoCeos();
+                return;
+            }
+            return originalCmd.apply(this, arguments);
+        };
     }
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciarClientesCeos);

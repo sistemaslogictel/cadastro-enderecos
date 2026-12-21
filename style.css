@@ -1948,3 +1948,33 @@ ul.ibge-pop { margin: 6px 0 0; padding-left: 16px; font-size: 0.8rem; }
     cursor: pointer; transition: all var(--transition);
 }
 .btn-camada:hover { background: var(--bg-hover); border-color: #9333ea; }
+
+/* [NOVO] Modo CEOS no chat da IA */
+.ia-modes { grid-template-columns: repeat(5, 1fr); }
+.ia-mode.ceos-ativo, .ia-mode.ceos-ativo:hover {
+    background: var(--ia-purple); border-color: var(--ia-purple); color: #fff;
+    box-shadow: 0 2px 8px rgba(124, 58, 237, 0.35);
+}
+.ceos-status { margin-top: 6px; font-size: 0.8rem; color: var(--text-secondary); }
+.ceos-lista {
+    max-height: 220px; overflow-y: auto;
+    margin: 4px 0; padding: 4px;
+    border: 1px solid var(--border-light); border-radius: var(--radius-md);
+    background: var(--bg-input);
+}
+.ceos-item {
+    display: flex; align-items: center; gap: 8px;
+    padding: 4px 6px; margin: 0;
+    font-size: 0.8rem; cursor: pointer; border-radius: var(--radius-sm);
+}
+.ceos-item:hover { background: var(--bg-hover); }
+.ceos-item input { margin: 0; accent-color: #9333ea; cursor: pointer; flex-shrink: 0; }
+.ceos-todas { margin-top: 8px; }
+.ceos-fora { border-top: 1px dashed var(--border-light); margin-top: 2px; padding-top: 6px; }
+.ceos-cor { width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgba(0,0,0,0.35); flex-shrink: 0; }
+.ceos-cor-fora { background: transparent; border: 2px dashed #9333ea; }
+.ceos-nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ceos-qtd { font-size: 0.72rem; font-weight: 600; color: var(--text-secondary); background: var(--bg-card); padding: 1px 6px; border-radius: 10px; }
+.ceos-painel-encerrado { opacity: 0.55; }
+.ceos-painel-encerrado .ceos-lista { max-height: 80px; }
+.clientes-canvas { pointer-events: none; }
