@@ -3,8 +3,9 @@
 // Arquivo novo, carregado depois de script.js.
 // Usa as globais do script.js: map, supabaseClient, escapeHtml, showToast, usuarioEhAdm, XLSX, JSZip.
 //
-// 8. Clientes: planilha (ID, CLIENTE, COORDENADAS) ou KML/KMZ → public.clientes_mapa
+// 8. Clientes: planilha (ID, CLIENTE, CEP, COORDENADAS) ou KML/KMZ → public.clientes_mapa
 //    Aparecem como casinhas roxas (só o contorno, translúcidas).
+//    Igual ao IBGE: só aparecem os clientes do CEP do logradouro escolhido no roteiro (passos 1 e 2).
 // 9. KML CEOS: KML/KMZ de polígonos → public.ceos_poligonos, desenhados com a cor do próprio KML.
 // Cada upload APAGA a base anterior e grava a nova (funções substituir_clientes / substituir_ceos).
 // Os checkboxes no cabeçalho do mapa ligam/desligam cada camada.
@@ -37,7 +38,10 @@
 
     const camadaClientes = L.layerGroup();
     const camadaCeos = L.featureGroup();
-    let qtdClientes = 0;
+    let qtdClientes = 0;        // clientes exibidos (do CEP do roteiro)
+    let totalClientes = 0;      // clientes na base inteira
+    let cepClientes = '';       // CEP que está sendo exibido
+    let seqClientes = 0;        // descarta respostas antigas quando o usuário troca de logradouro
     let qtdCeos = 0;
     let visClientes = localStorage.getItem('clientesVisivel') !== '0';
     let visCeos = localStorage.getItem('ceosVisivel') !== '0';
@@ -53,6 +57,12 @@
     }
     function atualizarContadores() {
         if ($('qtdClientes')) $('qtdClientes').textContent = qtdClientes.toLocaleString('pt-BR');
+        const chip = $('chkClientes')?.closest('label');
+        if (chip) {
+            chip.title = cepClientes
+                ? `Clientes do CEP ${cepClientes.replace(/^(\d{5})(\d{3})$/, '$1-$2')} • ${totalClientes.toLocaleString('pt-BR')} na base`
+                : `Escolha um logradouro (passos 1 e 2) para ver os clientes do CEP • ${totalClientes.toLocaleString('pt-BR')} na base`;
+        }
         if ($('qtdCeos')) $('qtdCeos').textContent = qtdCeos.toLocaleString('pt-BR');
     }
 
@@ -72,11 +82,12 @@
     // ============================================
     // LEITURA DO BANCO (paginada, 1000 por vez)
     // ============================================
-    async function buscarTudo(tabela, colunas) {
+    async function buscarTudo(tabela, colunas, filtro) {
         const out = [];
         for (let de = 0; ; de += 1000) {
-            const { data, error } = await supabaseClient.from(tabela).select(colunas)
-                .order('id', { ascending: true }).range(de, de + 999);
+            let q = supabaseClient.from(tabela).select(colunas);
+            if (filtro) q = filtro(q);
+            const { data, error } = await q.order('id', { ascending: true }).range(de, de + 999);
             if (error) throw error;
             out.push(...(data || []));
             if (!data || data.length < 1000) break;
@@ -119,6 +130,7 @@
                 `<strong>Cliente</strong><br>` +
                 `<b>ID:</b> ${esc(c.id_cliente || '-')}<br>` +
                 `<b>Cliente:</b> ${esc(c.cliente || '-')}<br>` +
+                `<b>CEP:</b> ${esc(c.cep ? String(c.cep).replace(/^(\d{5})(\d{3})$/, '$1-$2') : '-')}<br>` +
                 `<small>${Number(c.latitude).toFixed(7)}, ${Number(c.longitude).toFixed(7)}</small>`
             );
             camadaClientes.addLayer(m);
@@ -133,10 +145,35 @@
         atualizarContadores();
     }
 
+    // CEP do logradouro selecionado no roteiro (mesma regra do IBGE: 8 dígitos)
+    function cepDoRoteiro() {
+        const l = (typeof enderecoBaseSelecionado !== 'undefined') ? enderecoBaseSelecionado : null;
+        const d = String((l && l.cep) || '').replace(/\D/g, '');
+        return d ? d.padStart(8, '0') : '';
+    }
+
+    async function contarTotalClientes() {
+        try {
+            const { count, error } = await supabaseClient.from('clientes_mapa').select('id', { count: 'exact', head: true });
+            if (!error) totalClientes = count || 0;
+        } catch (e) { /* só informativo */ }
+    }
+
+    // Busca só os clientes do CEP do roteiro. Sem logradouro escolhido, a camada fica vazia (igual ao IBGE).
     async function carregarClientes() {
         if (!temSupabase()) return;
+        const seq = ++seqClientes;
+        const cep8 = cepDoRoteiro();
         try {
-            const linhas = await buscarTudo('clientes_mapa', 'id, id_cliente, cliente, latitude, longitude, poligono');
+            if (cep8.length !== 8) {
+                cepClientes = '';
+                desenharClientes([]);
+                return;
+            }
+            const linhas = await buscarTudo('clientes_mapa', 'id, id_cliente, cliente, cep, latitude, longitude, poligono',
+                (q) => q.eq('cep', cep8));
+            if (seq !== seqClientes) return;     // o usuário já escolheu outro logradouro
+            cepClientes = cep8;
             desenharClientes(linhas);
         } catch (err) {
             console.error('[CLIENTES] não foi possível carregar:', err);
@@ -290,6 +327,7 @@
     const ALIAS_CLIENTE = {
         id_cliente: ['id', 'id_cliente', 'codigo', 'cod', 'cod_cliente'],
         cliente: ['cliente', 'nome', 'nome_cliente', 'descricao', 'endereco'],
+        cep: ['cep', 'cep_cliente', 'codigo_postal'],
         coordenadas: ['coordenadas', 'coordenada', 'coordendas', 'coordenas', 'coord', 'coords', 'lat_long', 'latlong', 'lat_lng', 'latitude_longitude'],
         latitude: ['latitude', 'lat'],
         longitude: ['longitude', 'lng', 'lon', 'long']
@@ -322,6 +360,11 @@
         if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
         return [+lat.toFixed(7), +lng.toFixed(7)];
     }
+
+    const normCep = (v) => {
+        const d = String(v == null ? '' : v).replace(/\D/g, '');
+        return d ? d.padStart(8, '0').slice(-8) : null;
+    };
 
     async function lerPlanilhaClientes(file) {
         if (typeof XLSX === 'undefined') throw new Error('Leitor de planilhas (SheetJS) não carregado. Recarregue (Ctrl+F5).');
@@ -362,7 +405,7 @@
             const nome = String(r.cliente == null ? '' : r.cliente).trim();
             if (!id && !nome && !par) return;              // linha totalmente vazia
             if (!par) { invalidas.push(i + 2); return; }   // +2 = cabeçalho + base 1 (número da linha no Excel)
-            validos.push({ id_cliente: id || null, cliente: nome || null, latitude: par[0], longitude: par[1], poligono: null });
+            validos.push({ id_cliente: id || null, cliente: nome || null, cep: normCep(r.cep), latitude: par[0], longitude: par[1], poligono: null });
         });
         return { validos, invalidas };
     }
@@ -378,7 +421,7 @@
             const id = pm.extra.ID || pm.extra.ID_CLIENTE || pm.extra.CODIGO || String(i + 1);
             const nome = pm.extra.CLIENTE || pm.extra.NOME || pm.nome || null;
             validos.push({
-                id_cliente: id, cliente: nome, latitude: pos[0], longitude: pos[1],
+                id_cliente: id, cliente: nome, cep: normCep(pm.extra.CEP), latitude: pos[0], longitude: pos[1],
                 poligono: pm.poligonos.length ? pm.poligonos.map(p => p[0]) : null   // só o contorno externo
             });
         });
@@ -406,7 +449,9 @@
                 toast('Sem registros', 'Confira as colunas ID, CLIENTE e COORDENADAS.', 'warning', 6000);
                 return;
             }
-            if (!confirm(`Isso APAGA os ${qtdClientes} cliente(s) atuais e grava ${validos.length} novo(s). Continuar?`)) {
+            const semCep = validos.filter(v => !v.cep).length;
+            const avisoCep = semCep ? `\n\nAtenção: ${semCep} cliente(s) estão SEM CEP e não vão aparecer no mapa (o mapa mostra só os clientes do CEP do roteiro).` : '';
+            if (!confirm(`Isso APAGA os ${totalClientes} cliente(s) atuais e grava ${validos.length} novo(s). Continuar?${avisoCep}`)) {
                 status.textContent = 'Importação cancelada.';
                 return;
             }
@@ -417,15 +462,18 @@
             let msg = `${gravados} cliente(s) gravado(s).`;
             if (invalidas.length) msg += ` ${invalidas.length} linha(s) com coordenada inválida ignorada(s): ${invalidas.slice(0, 15).join(', ')}${invalidas.length > 15 ? '...' : ''}.`;
             if (semGeo) msg += ` ${semGeo} item(ns) do KML sem ponto/polígono ignorado(s).`;
+            if (semCep) msg += ` ${semCep} cliente(s) sem CEP (não aparecem no mapa).`;
             status.textContent = msg;
             toast('Clientes importados', `${gravados} cliente(s) no mapa.`, 'success');
             $('clientesFile').value = '';
 
+            await contarTotalClientes();
             await carregarClientes();
             visClientes = true;
             localStorage.setItem('clientesVisivel', '1');
             aplicarVisibilidade();
-            centralizar(camadaClientes);
+            if (cepClientes) centralizar(camadaClientes);
+            else toast('Clientes', 'Escolha um logradouro nos passos 1 e 2 para ver os clientes do CEP no mapa.', 'info', 6000);
         } catch (err) {
             console.error('[CLIENTES] erro na importação:', err);
             status.textContent = 'Erro: ' + (err.message || err);
@@ -503,6 +551,7 @@
     }
     $('clientesCentralizarBtn')?.addEventListener('click', () => {
         if (!visClientes) { visClientes = true; localStorage.setItem('clientesVisivel', '1'); aplicarVisibilidade(); }
+        if (!cepClientes) { toast('Clientes', 'Escolha um logradouro nos passos 1 e 2 para ver os clientes do CEP.', 'warning'); return; }
         centralizar(camadaClientes);
     });
     $('ceosCentralizarBtn')?.addEventListener('click', () => {
@@ -524,8 +573,21 @@
         aplicarPermissoesClientesCeos();
         atualizarContadores();
         aplicarVisibilidade();
+        contarTotalClientes().then(atualizarContadores);
         carregarClientes();
         carregarCeos();
+    }
+
+    // Gancho: sempre que o script.js recalcula o IBGE (logradouro escolhido, trocado ou limpo),
+    // recarrega também os clientes do novo CEP. Não altera o script.js: só "embrulha" a função global.
+    if (typeof window.atualizarCamadaIbge === 'function') {
+        const original = window.atualizarCamadaIbge;
+        window.atualizarCamadaIbge = function () {
+            carregarClientes();
+            return original.apply(this, arguments);
+        };
+    } else {
+        console.warn('[CLIENTES] atualizarCamadaIbge não encontrada: o filtro por CEP não acompanhará a troca de logradouro.');
     }
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciarClientesCeos);
