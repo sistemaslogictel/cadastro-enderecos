@@ -44,6 +44,7 @@
                 <button data-goto="resultsPanel" title="2. Endereços Encontrados" type="button">2</button>
                 <button data-goto="formPanel" title="3. Survey" type="button">3</button>
                 <button data-goto="listPanel" title="4. Surveys Salvos" type="button">4</button>
+                <span class="nav-sep" aria-hidden="true" title="Ferramentas"></span>
                 <button data-goto="uploadPanel" title="5. Cadastrar Roteiro" type="button" id="navUploadBtn">5</button>
                 <button data-goto="ibgePanel" title="6. Cadastrar Base IBGE" type="button" id="navIbgeBtn" style="display:none">6</button>
                 <button data-goto="editZipPanel" title="7. Editar ZIP em lote" type="button" id="navEditZipBtn">7</button>
@@ -536,6 +537,12 @@
                     </div>
                 </section>
 
+                <!-- [NOVO] divisor: daqui para baixo são ferramentas (começam recolhidas) -->
+                <div class="secao-divisor" id="secaoFerramentas">
+                    <span>Ferramentas</span>
+                    <button type="button" class="secao-acao" id="recolherFerramentasBtn" title="Recolher todas as ferramentas">Recolher todas</button>
+                </div>
+
                 <!-- 5. Cadastrar Roteiro (só ADM) -->
                 <section class="card" id="uploadPanel">
                     <header class="card-header">
@@ -546,9 +553,10 @@
                             <line x1="12" y1="3" x2="12" y2="15"></line>
                         </svg>
                         <h2 class="card-title">Cadastrar Roteiro</h2>
-                        <button class="toggle-btn" data-target="uploadBody" type="button" aria-expanded="true">&#9660;</button
-                                                </header>
-                    <div class="card-body" id="uploadBody">
+                        <span class="card-hint">roteiro.xml</span>
+                        <button class="toggle-btn collapsed" data-target="uploadBody" type="button" aria-expanded="false">&#9660;</button>
+                    </header>
+                    <div class="card-body collapsed" id="uploadBody">
                         <div class="info-box">
                             <span class="info-icon">i</span>
                             <span>Selecione o arquivo <strong>roteiro.xml</strong> (padrão dos Correios). Os logradouros serão salvos e ficarão disponíveis no motor de busca.</span>
@@ -577,9 +585,10 @@
                             <polyline points="9 22 9 12 15 12 15 22"></polyline>
                         </svg>
                         <h2 class="card-title">Cadastrar Base IBGE</h2>
-                        <button class="toggle-btn" data-target="ibgeBody" type="button" aria-expanded="true">&#9660;</button>
+                        <span class="card-hint">planilha IBGE</span>
+                        <button class="toggle-btn collapsed" data-target="ibgeBody" type="button" aria-expanded="false">&#9660;</button>
                     </header>
-                    <div class="card-body" id="ibgeBody">
+                    <div class="card-body collapsed" id="ibgeBody">
                         <div class="info-box">
                             <span class="info-icon">i</span>
                             <span>Selecione a planilha do <strong>IBGE</strong> (.xlsx, .xls ou .csv) com as colunas: qtd_andares, cep, bairro, tipo, logradouro, numero_fachada, latitude, longitude e tipo_complemento1..5 / complemento1..5. As fachadas aparecem no mapa como casinhas brancas translúcidas, atrás dos surveys.</span>
@@ -606,10 +615,15 @@
                 <section class="card" id="editZipPanel">
                     <header class="card-header">
                         <span class="card-badge">7</span>
+                        <svg class="card-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 20h9"></path>
+                            <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"></path>
+                        </svg>
                         <h2 class="card-title">Editar ZIP em lote</h2>
-                        <button class="toggle-btn" data-target="editZipBody" type="button" aria-expanded="true">&#9660;</button>
+                        <span class="card-hint">ZIP + surveys</span>
+                        <button class="toggle-btn collapsed" data-target="editZipBody" type="button" aria-expanded="false">&#9660;</button>
                     </header>
-                    <div class="card-body" id="editZipBody">
+                    <div class="card-body collapsed" id="editZipBody">
                         <div class="info-box">
                             <span class="info-icon">i</span>
                             <span>Envie o ZIP cadastrado e informe os números dos surveys, um por linha (ex.: R10, R11, R12). Cada número entra em <strong>&lt;gravado&gt;</strong> de cada moradia, na ordem das pastas. Depois edite um a um ou em lote e gere o novo ZIP.</span>
@@ -646,9 +660,10 @@
                             <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
                         </svg>
                         <h2 class="card-title">Visualização de Clientes</h2>
-                        <button class="toggle-btn" data-target="clientesBody" type="button" aria-expanded="true">&#9660;</button>
+                        <span class="card-hint" id="clientesHint">xlsx • kml</span>
+                        <button class="toggle-btn collapsed" data-target="clientesBody" type="button" aria-expanded="false">&#9660;</button>
                     </header>
-                    <div class="card-body" id="clientesBody">
+                    <div class="card-body collapsed" id="clientesBody">
                         <div class="info-box">
                             <span class="info-icon">i</span>
                             <span>Envie a planilha <strong>.xlsx</strong> com as colunas <strong>ID</strong>, <strong>CLIENTE</strong>, <strong>CEP</strong> e <strong>COORDENADAS</strong> (ex.: <code>-16.0854465,-47.9690715</code>) ou um <strong>KML/KMZ</strong> (pontos ou polígonos). Cada envio <strong>substitui</strong> todos os clientes atuais. Igual ao IBGE, o mapa mostra como casinhas roxas só os clientes do <strong>CEP do logradouro escolhido</strong> no roteiro.</span>
@@ -668,6 +683,7 @@
                             <button id="clientesCentralizarBtn" class="btn-camada" type="button">Centralizar clientes no mapa</button>
                         </div>
                         <div id="clientesStatus" class="upload-status" role="status" aria-live="polite"></div>
+                        <div class="base-resumo" id="clientesResumo">Base atual: carregando...</div>
                     </div>
                 </section>
 
@@ -679,9 +695,10 @@
                             <polygon points="12 2 22 8.5 18 21 6 21 2 8.5 12 2"></polygon>
                         </svg>
                         <h2 class="card-title">KML CEOS</h2>
-                        <button class="toggle-btn" data-target="ceosBody" type="button" aria-expanded="true">&#9660;</button>
+                        <span class="card-hint" id="ceosHint">kml • kmz</span>
+                        <button class="toggle-btn collapsed" data-target="ceosBody" type="button" aria-expanded="false">&#9660;</button>
                     </header>
-                    <div class="card-body" id="ceosBody">
+                    <div class="card-body collapsed" id="ceosBody">
                         <div class="info-box">
                             <span class="info-icon">i</span>
                             <span>Envie o arquivo <strong>.kml</strong> ou <strong>.kmz</strong> com os polígonos das CEOS. Cada envio <strong>substitui</strong> todos os polígonos atuais. As cores vêm do próprio KML.</span>
@@ -701,6 +718,7 @@
                             <button id="ceosCentralizarBtn" class="btn-camada" type="button">Centralizar polígonos no mapa</button>
                         </div>
                         <div id="ceosStatus" class="upload-status" role="status" aria-live="polite"></div>
+                        <div class="base-resumo" id="ceosResumo">Base atual: carregando...</div>
                     </div>
                 </section>
 
@@ -878,6 +896,7 @@
     <script src="supabase-config.js"></script>
     <script src="script.js"></script>
     <script src="editor-zip.js"></script>
+    <script src="ui-paineis.js"></script> <!-- [NOVO] painéis recolhidos/lembrados -->
     <script src="clientes-ceos.js"></script> <!-- [NOVO] campos 8 e 9 -->
 </body>
 </html>

@@ -927,6 +927,7 @@
 
             cacheTodos = null;                       // a base mudou: o modo CEOS recarrega tudo
             await contarTotalClientes();
+            atualizarResumoBases();
             if (modoCeos) { await iniciarModoCeos(); return; }
             await carregarClientes();
             visClientes = true;
@@ -988,6 +989,7 @@
                 if (typeof escreverMensagemIA === 'function') escreverMensagemIA('Os polígonos CEOS foram substituídos. Clique em <strong>CEOS</strong> de novo para escolher as novas.', 300);
             }
             await carregarCeos();
+            atualizarResumoBases();
             visCeos = true;
             localStorage.setItem('ceosVisivel', '1');
             aplicarVisibilidade();
@@ -1024,6 +1026,64 @@
     });
 
     // ============================================
+    // RESUMO DAS BASES (painéis 8 e 9 + dica no cabeçalho do card)
+    // "Base atual: 56.000 clientes • 1.200 sem CEP • importada em 21/12/2026 16:40"
+    // Usa o histórico importacoes_log (melhorias_dados.sql); sem ele, cai para a data do registro mais novo.
+    // ============================================
+    const fmtData = (iso) => (iso
+        ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+        : '');
+    const fmtN = (n) => Number(n || 0).toLocaleString('pt-BR');
+
+    async function ultimaImportacao(tipo, tabela) {
+        try {
+            const { data, error } = await sb().from('importacoes_log').select('registros, sem_cep, criado_em')
+                .eq('tipo', tipo).order('criado_em', { ascending: false }).limit(1);
+            if (!error && data && data.length) return data[0];
+        } catch (e) { /* tabela de histórico ainda não criada */ }
+        try {
+            const { data, error } = await sb().from(tabela).select('criado_em').order('criado_em', { ascending: false }).limit(1);
+            if (!error && data && data.length) return { criado_em: data[0].criado_em };
+        } catch (e) { /* sem acesso */ }
+        return null;
+    }
+
+    async function atualizarResumoBases() {
+        if (!temSupabase()) return;
+        try {
+            await contarTotalClientes();
+            let semCep = null;
+            try {
+                const { count, error } = await sb().from('clientes_mapa').select('id', { count: 'exact', head: true }).is('cep', null);
+                if (!error) semCep = count;
+            } catch (e) { /* informativo */ }
+            const [impC, impO] = await Promise.all([
+                ultimaImportacao('clientes', 'clientes_mapa'),
+                ultimaImportacao('ceos', 'ceos_poligonos')
+            ]);
+
+            if ($('clientesResumo')) {
+                $('clientesResumo').textContent = totalClientes
+                    ? `Base atual: ${fmtN(totalClientes)} cliente(s)` +
+                      (semCep ? ` • ${fmtN(semCep)} sem CEP (não aparecem no filtro por CEP)` : '') +
+                      (impC && impC.criado_em ? ` • importada em ${fmtData(impC.criado_em)}` : '')
+                    : 'Base atual: nenhum cliente importado.';
+            }
+            if ($('clientesHint')) $('clientesHint').textContent = totalClientes ? `${fmtN(totalClientes)} clientes` : 'xlsx • kml';
+
+            if ($('ceosResumo')) {
+                $('ceosResumo').textContent = qtdCeos
+                    ? `Base atual: ${fmtN(qtdCeos)} polígono(s)` + (impO && impO.criado_em ? ` • importada em ${fmtData(impO.criado_em)}` : '')
+                    : 'Base atual: nenhum polígono importado.';
+            }
+            if ($('ceosHint')) $('ceosHint').textContent = qtdCeos ? `${fmtN(qtdCeos)} polígonos` : 'kml • kmz';
+            atualizarContadores();
+        } catch (err) {
+            console.warn('[RESUMO] não foi possível montar o resumo das bases:', err);
+        }
+    }
+
+    // ============================================
     // PERMISSÕES E INICIALIZAÇÃO
     // ============================================
     function aplicarPermissoesClientesCeos() {
@@ -1039,7 +1099,7 @@
         aplicarVisibilidade();
         contarTotalClientes().then(atualizarContadores);
         carregarClientes();
-        carregarCeos();
+        carregarCeos().then(atualizarResumoBases);
     }
 
     // Gancho: sempre que o script.js recalcula o IBGE (logradouro escolhido, trocado ou limpo),

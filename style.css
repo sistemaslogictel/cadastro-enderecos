@@ -1978,3 +1978,94 @@ ul.ibge-pop { margin: 6px 0 0; padding-left: 16px; font-size: 0.8rem; }
 .ceos-painel-encerrado { opacity: 0.55; }
 .ceos-painel-encerrado .ceos-lista { max-height: 80px; }
 .clientes-canvas { pointer-events: none; }
+
+/* ============================================
+   [NOVO] ORGANIZAÇÃO DOS PAINÉIS (UX)
+   ============================================ */
+/* separador no menu do topo: 1-4 = fluxo do survey | 5-9 = ferramentas */
+.header-nav .nav-sep {
+    width: 1px;
+    margin: 4px 3px;
+    background: rgba(255, 255, 255, 0.3);
+    flex-shrink: 0;
+}
+
+/* divisor "Ferramentas" na coluna da esquerda */
+.secao-divisor {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 6px 2px -2px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-tertiary);
+}
+.secao-divisor::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border-light);
+    order: 1;
+}
+.secao-divisor .secao-acao {
+    order: 2;
+    background: transparent;
+    border: 1px solid var(--border-light);
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 0.7rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+    padding: 3px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all var(--transition);
+}
+.secao-divisor .secao-acao:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+/* dica curta no cabeçalho do card (útil com o card recolhido) */
+.card-hint {
+    font-size: 0.72rem;
+    font-weight: 500;
+    color: var(--text-tertiary);
+    background: var(--bg-input);
+    padding: 2px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+    max-width: 45%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* card recolhido: cabeçalho mais compacto e com cara de "clicável" */
+.card:has(> .card-body.collapsed) .card-header { border-bottom-color: transparent; cursor: pointer; }
+.card:has(> .card-body.collapsed):hover { border-color: var(--blue); }
+
+/* resumo da base nos painéis 8 e 9 */
+.base-resumo {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    background: var(--bg-input);
+    border: 1px dashed var(--border-light);
+    border-radius: var(--radius-md);
+    padding: 8px 12px;
+}
+
+/* botão "Escolher arquivo" padronizado com o resto do sistema */
+input[type="file"]::file-selector-button {
+    margin-right: 10px;
+    padding: 6px 14px;
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-sm);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 0.8rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all var(--transition);
+}
+input[type="file"]::file-selector-button:hover { border-color: var(--blue); color: var(--blue); }
