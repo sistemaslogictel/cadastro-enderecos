@@ -84,6 +84,17 @@
         return out;
     }
 
+    // Mostra o erro de leitura na tela (antes ficava só no console)
+    function avisoLeitura(oque, err) {
+        const msg = (err && (err.message || err.details)) || String(err);
+        const semPermissao = (err && err.code === '42501') || /permission denied/i.test(msg);
+        toast('Erro ao carregar ' + oque,
+            semPermissao
+                ? 'Sem permissão de leitura no Supabase. Rode o SQL corrige_permissao_leitura.sql (GRANT SELECT).'
+                : msg,
+            'error', 10000);
+    }
+
     // ============================================
     // CLIENTES — DESENHO
     // ============================================
@@ -128,7 +139,8 @@
             const linhas = await buscarTudo('clientes_mapa', 'id, id_cliente, cliente, latitude, longitude, poligono');
             desenharClientes(linhas);
         } catch (err) {
-            console.warn('[CLIENTES] não foi possível carregar:', err);
+            console.error('[CLIENTES] não foi possível carregar:', err);
+            avisoLeitura('clientes', err);
         }
     }
 
@@ -162,7 +174,8 @@
             const linhas = await buscarTudo('ceos_poligonos', 'id, nome, cor_preenchimento, opacidade_preenchimento, cor_linha, geometria');
             desenharCeos(linhas);
         } catch (err) {
-            console.warn('[CEOS] não foi possível carregar:', err);
+            console.error('[CEOS] não foi possível carregar:', err);
+            avisoLeitura('polígonos CEOS', err);
         }
     }
 
