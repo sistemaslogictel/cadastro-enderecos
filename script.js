@@ -4985,14 +4985,16 @@ async function atualizarCamadaIbge() {
             ? (await buscarTudo(() => supabaseClient.from('logradouros_ibge').select('*').eq('cep', cep8))).filter(temCoord)
             : [];
         if (seq !== _ibgeSeq) return;     // o usuário já escolheu outro logradouro
+        window._ibgeQtdNoCep = porCep.length;   // [NOVO] usado na mensagem do chat quando nada é encontrado
 
         const cepEnome = porCep.filter(r => _ibgeNomeIgual(r, l) || _ibgeNomeContido(r, l));
         const nomesNoCep = new Set(porCep.map(r => _ibgeNorm(r.logradouro)));
         if (cepEnome.length) {
             registros = cepEnome; criterio = 'CEP + logradouro';
-        } else if (porCep.length && nomesNoCep.size === 1) {
-            // o CEP aponta para um único logradouro no IBGE: vale mesmo que o nome seja escrito diferente
-            registros = porCep; criterio = 'somente CEP';
+        } else if (porCep.length) {
+            // [ALTERADO] o nome não bateu: traz TODAS as fachadas do CEP, mesmo com o logradouro diferente
+            // (ex.: roteiro "QUADRA Q 62" × IBGE "RUA BERMUDAS" no mesmo CEP)
+            registros = porCep; criterio = nomesNoCep.size === 1 ? 'somente CEP' : `somente CEP (${nomesNoCep.size} logradouros)`;
         } else {
             // 2) sem CEP que resolva: cruza pelo nome. O IBGE pode omitir partes do nome
             //    (ex.: "SANTA EDWIGES" → "EDWIGES"), então busca pela palavra mais longa.
@@ -5040,7 +5042,11 @@ async function atualizarCamadaIbge() {
                 return `<li>${comps.length ? escapeHtml(comps.join(', ')) : '<em>sem complemento</em>'}${and}</li>`;
             }).join('');
             const mais = g.itens.length > 30 ? `<small>+ ${g.itens.length - 30} registro(s)</small>` : '';
+            // [NOVO] quando o cruzamento foi só pelo CEP, mostra também o nome que está no IBGE
+            const nomeIbge = [g.itens[0].tipo, g.itens[0].logradouro].filter(Boolean).join(' ');
+            const outroNome = nomeIbge && _ibgeNorm(nomeIbge) !== _ibgeNorm([l.tipo, l.rua].filter(Boolean).join(' ')) && _ibgeNorm(g.itens[0].logradouro) !== _ibgeNorm(l.rua);
             m.bindPopup(`<strong>IBGE — ${escapeHtml([l.tipo, l.rua].filter(Boolean).join(' '))}, ${escapeHtml(g.fachada)}</strong>` +
+                (outroNome ? `<br><small>No IBGE: ${escapeHtml(nomeIbge)}</small>` : '') +
                 `<ul class="ibge-pop">${linhas}</ul>${mais}`);
             // durante a marcação, o clique também marca/desmarca (a legenda continua abrindo)
             m.on('click', () => {
@@ -5104,7 +5110,12 @@ async function iniciarVerificacaoIbge() {
     catch (err) { console.warn('[IBGE]', err); }
 
     if (!_ibgeGrupos.length) {
-        escreverMensagemIA(`Cruzei o CEP (<strong>${escapeHtml(l.cep ? formatarCEP(l.cep) : 'não informado')}</strong>) e o logradouro <strong>${escapeHtml(nomeRua)}</strong> com a base do IBGE, mas não encontrei fachadas. Confira se o logradouro escolhido é o certo ou tente de novo em instantes.`, 300);
+        // [ALTERADO] diz claramente quando o CEP nem existe na base carregada
+        const cepTxt = escapeHtml(l.cep ? formatarCEP(l.cep) : 'não informado');
+        const msg = (l.cep && !window._ibgeQtdNoCep)
+            ? `O CEP <strong>${cepTxt}</strong> não está na base do IBGE carregada no banco, e o logradouro <strong>${escapeHtml(nomeRua)}</strong> também não foi encontrado pelo nome. Confira se a base IBGE importada inclui o município desse CEP.`
+            : `Cruzei o CEP (<strong>${cepTxt}</strong>) e o logradouro <strong>${escapeHtml(nomeRua)}</strong> com a base do IBGE, mas não encontrei fachadas. Confira se o logradouro escolhido é o certo ou tente de novo em instantes.`;
+        escreverMensagemIA(msg, 300);
         return;
     }
 
