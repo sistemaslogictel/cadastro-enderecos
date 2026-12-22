@@ -2280,3 +2280,37 @@ body.janela-formulario #formPanel .endereco-base-info { padding: 6px 10px; }
 body.janela-formulario #formPanel #addBtn { padding: 9px 16px; margin-top: 4px; }
 /* painel 4 sempre visível na janela do formulário, com ou sem survey cadastrado */
 body.janela-formulario #listPanel { display: block !important; }
+
+/* ============================================
+   [NOVO] v.29: rascunho, barra de status, reabrir Duas janelas
+   ============================================ */
+.rascunho-aviso {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    margin: 10px 12px 0; padding: 10px 14px; border-radius: var(--radius-md);
+    background: #fef3c7; border: 1px solid #f59e0b; color: #78350f;
+}
+[data-theme="dark"] .rascunho-aviso { background: #3b2f12; color: #fde68a; border-color: #b45309; }
+.rascunho-txt { display: flex; flex-direction: column; gap: 2px; font-size: 0.85rem; }
+.rascunho-txt span { font-size: 0.78rem; opacity: .85; }
+.rascunho-bt { display: flex; gap: 8px; }
+.rascunho-bt button { padding: 6px 12px; border-radius: 8px; font: inherit; font-size: 0.82rem; cursor: pointer; border: 1px solid currentColor; background: transparent; color: inherit; }
+.rascunho-bt button.btn-primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+.status-mapa {
+    position: absolute; left: 8px; bottom: 8px; z-index: 800; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    max-width: calc(100% - 220px); padding: 4px 10px; border-radius: 8px; font-size: 0.72rem; pointer-events: none;
+    background: rgba(255, 255, 255, 0.9); color: #334155; box-shadow: 0 1px 4px rgba(0,0,0,.2);
+}
+[data-theme="dark"] .status-mapa { background: rgba(15, 23, 42, 0.88); color: #cbd5e1; }
+.status-mapa .st-ok { color: #15803d; }
+[data-theme="dark"] .status-mapa .st-ok { color: #4ade80; }
+.status-mapa .st-alerta { color: #b91c1c; font-weight: 600; }
+[data-theme="dark"] .status-mapa .st-alerta { color: #f87171; }
+.status-mapa .st-sep { opacity: .4; }
+.card-body-map { position: relative; }
+.mv-reabrir {
+    position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; z-index: 10002;
+    display: flex; align-items: center; gap: 10px; padding: 10px 16px; border: none; border-radius: 999px;
+    background: var(--blue, #2563eb); color: #fff; font: inherit; font-weight: 600; cursor: pointer; box-shadow: var(--shadow-xl);
+}
+.mv-reabrir-x { opacity: .8; padding: 0 4px; }
+.mv-reabrir-x:hover { opacity: 1; }

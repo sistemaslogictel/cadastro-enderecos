@@ -63,7 +63,7 @@
     document.addEventListener('click', (e) => { if (!menu.hidden && !e.target.closest('#modoVisMenu')) menu.hidden = true; });
     menu.querySelectorAll('[data-modo-vis]').forEach(b => b.addEventListener('click', () => {
         menu.hidden = true;
-        if (b.dataset.modoVis === 'duas') abrirDuasJanelas(); else voltarClassico();
+        if (b.dataset.modoVis === 'duas') abrirDuasJanelas(); else { localStorage.setItem('modoVisualizador', 'classico'); voltarClassico(); }
     }));
 
     // ---------- utilitários ----------
@@ -90,14 +90,18 @@
     }
 
     // ---------- duas janelas ----------
-    function abrirDuasJanelas() {
+    function abrirDuasJanelas(automatico) {
+        automatico = automatico === true;
         if (jan && !jan.closed) { jan.focus(); return; }
         const w = Math.min(1300, screen.availWidth || 1300), h = screen.availHeight || 900;
         jan = window.open('', 'cadastroSurveyFormulario', `width=${w},height=${h},left=0,top=0`);
         if (!jan) {
-            toast('Janela bloqueada', 'O navegador bloqueou a segunda janela. Permita pop-ups para este site e tente de novo.', 'warning', 8000);
+            if (!automatico) toast('Janela bloqueada', 'O navegador bloqueou a segunda janela. Permita pop-ups para este site e tente de novo.', 'warning', 8000);
+            mostrarReabrir();
             return;
         }
+        localStorage.setItem('modoVisualizador', 'duas');   // [NOVO] lembra a escolha
+        if (botaoReabrir) { botaoReabrir.remove(); botaoReabrir = null; }
         doc2 = jan.document;
         doc2.open();
         doc2.write('<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Cadastro do survey • LOGICTEL</title></head>' +
@@ -126,7 +130,10 @@
 
         // teclas (Ctrl+B, Esc...) e cliques fora da busca funcionam também na janela do formulário
         doc2.addEventListener('keydown', (e) => {
-            document.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, code: e.code, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey, bubbles: true }));
+            const ev = new KeyboardEvent('keydown', { key: e.key, code: e.code, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey, bubbles: true, cancelable: true });
+            ev._alvoOriginal = e.target;   // atalhos (Ctrl+Z) sabem se o foco estava num campo da janela do formulário
+            document.dispatchEvent(ev);
+            if (ev.defaultPrevented) e.preventDefault();
         });
         doc2.addEventListener('click', (e) => {
             if (!e.target.closest || e.target.closest('.search-box')) return;
@@ -223,4 +230,24 @@
     }));
     window.addEventListener('resize', posicionarChat);
     marcarMenu();
+
+    // [NOVO] Lembrar o modo Duas janelas: ao recarregar, tenta abrir sozinho; se o navegador bloquear
+    // (ele só deixa abrir janela depois de um clique), mostra um botão para reabrir.
+    let botaoReabrir = null;
+    function mostrarReabrir() {
+        if (botaoReabrir || localStorage.getItem('modoVisualizador') !== 'duas') return;
+        botaoReabrir = document.createElement('button');
+        botaoReabrir.type = 'button';
+        botaoReabrir.className = 'mv-reabrir';
+        botaoReabrir.textContent = '🗗 Reabrir janela do formulário (Duas janelas)';
+        botaoReabrir.addEventListener('click', () => abrirDuasJanelas());
+        const x = document.createElement('span');
+        x.className = 'mv-reabrir-x';
+        x.textContent = '✕';
+        x.title = 'Voltar ao Clássico';
+        x.addEventListener('click', (e) => { e.stopPropagation(); localStorage.setItem('modoVisualizador', 'classico'); botaoReabrir.remove(); botaoReabrir = null; });
+        botaoReabrir.appendChild(x);
+        document.body.appendChild(botaoReabrir);
+    }
+    if (localStorage.getItem('modoVisualizador') === 'duas') setTimeout(() => abrirDuasJanelas(true), 300);
 })();

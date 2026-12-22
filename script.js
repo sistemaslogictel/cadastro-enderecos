@@ -4334,6 +4334,9 @@ function gerarSequenciaIA(quantidade, posicoes, opts = {}) {
         // numeração: contínua entre as linhas, ou reiniciada em cada linha (opts.reiniciar)
         const idx = (opts.reiniciar && posicoes && posicoes[i - 1].ordem) ? posicoes[i - 1].ordem : i;
         const novo = JSON.parse(JSON.stringify(ultimoSurvey));
+        // [CORREÇÃO] o JSON não copia as fotos (Blob) do imóvel com várias UCs: viravam "{}" e o ZIP dava erro.
+        // Em lote, todos os surveys levam as MESMAS fotos do survey de origem.
+        if (novo.multiUc && ultimoSurvey.multiUc) novo.multiUc.fotos = { ..._ucFotosVazias(), ...(ultimoSurvey.multiUc.fotos || {}) };
         novo._id = 'ia_' + (++_surveyIdSeq);
         novo._ia = true;
         if (posicoes && posicoes[i - 1].cor) novo._cor = posicoes[i - 1].cor; else delete novo._cor;
