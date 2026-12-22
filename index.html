@@ -47,10 +47,9 @@
                 <span class="nav-sep" aria-hidden="true" title="Ferramentas"></span>
                 <button data-goto="uploadPanel" title="5. Cadastrar Roteiro" type="button" id="navUploadBtn">5</button>
                 <button data-goto="ibgePanel" title="6. Cadastrar Base IBGE" type="button" id="navIbgeBtn" style="display:none">6</button>
-                <button data-goto="editZipPanel" title="7. Editar ZIP em lote" type="button" id="navEditZipBtn">7</button>
-                <!-- [NOVO] 8 e 9 -->
-                <button data-goto="clientesPanel" title="8. Visualização de Clientes" type="button" id="navClientesBtn" style="display:none">8</button>
-                <button data-goto="ceosPanel" title="9. KML CEOS" type="button" id="navCeosBtn" style="display:none">9</button>
+                <!-- [NOVO] 7 e 8 -->
+                <button data-goto="clientesPanel" title="7. Visualização de Clientes" type="button" id="navClientesBtn" style="display:none">7</button>
+                <button data-goto="ceosPanel" title="8. KML CEOS" type="button" id="navCeosBtn" style="display:none">8</button>
             </nav>
         </div>
         <div class="app-header-right">
@@ -629,51 +628,10 @@
                         </div>
                     </div>
                 </section>
-                <!-- 7. Editar ZIP em lote (todos os logins) -->
-                <section class="card" id="editZipPanel">
-                    <header class="card-header">
-                        <span class="card-badge">7</span>
-                        <svg class="card-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M12 20h9"></path>
-                            <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"></path>
-                        </svg>
-                        <h2 class="card-title">Editar ZIP em lote</h2>
-                        <span class="card-hint">ZIP + surveys</span>
-                        <button class="toggle-btn collapsed" data-target="editZipBody" type="button" aria-expanded="false">&#9660;</button>
-                    </header>
-                    <div class="card-body collapsed" id="editZipBody">
-                        <div class="info-box">
-                            <span class="info-icon">i</span>
-                            <span>Envie o ZIP cadastrado e informe os números dos surveys, um por linha (ex.: R10, R11, R12). Cada número entra em <strong>&lt;gravado&gt;</strong> de cada moradia, na ordem das pastas. Depois edite um a um ou em lote e gere o novo ZIP.</span>
-                        </div>
-                        <div class="ez-row">
-                            <input type="file" id="ezFile" accept=".zip" aria-label="Selecionar ZIP">
-                            <textarea id="ezSurveys" placeholder="R10&#10;R11&#10;R12"></textarea>
-                            <button id="ezCarregar" class="btn-primary" type="button">Carregar ZIP</button>
-                        </div>
-                        <div id="ezStatus" class="upload-status" role="status" aria-live="polite"></div>
-                        <div id="ezWork" style="display:none">
-                            <div class="ez-box">
-                                <h3>Edição em lote (nos surveys marcados)</h3>
-                                <div class="ez-bar" style="margin-top:0">
-                                    <label><input type="checkbox" id="ezSelTodos" checked> Todos</label>
-                                    <select id="ezCampo"></select>
-                                    <span id="ezValorBox"></span>
-                                    <button id="ezAplicar" class="btn-secondary" type="button">Aplicar</button>
-                                </div>
-                            </div>
-                            <div id="ezList"></div>
-                            <div class="ez-bar">
-                                <button id="ezGerar" class="btn-primary" type="button">Gerar novo ZIP</button>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- [NOVO] 8. Visualização de Clientes (só ADM) -->
+                <!-- [NOVO] 7. Visualização de Clientes (só ADM) -->
                 <section class="card" id="clientesPanel" style="display:none">
                     <header class="card-header">
-                        <span class="card-badge">8</span>
+                        <span class="card-badge">7</span>
                         <svg class="card-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9333ea" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
                         </svg>
@@ -705,10 +663,10 @@
                     </div>
                 </section>
 
-                <!-- [NOVO] 9. KML CEOS (só ADM) -->
+                <!-- [NOVO] 8. KML CEOS (só ADM) -->
                 <section class="card" id="ceosPanel" style="display:none">
                     <header class="card-header">
-                        <span class="card-badge">9</span>
+                        <span class="card-badge">8</span>
                         <svg class="card-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <polygon points="12 2 22 8.5 18 21 6 21 2 8.5 12 2"></polygon>
                         </svg>
@@ -752,7 +710,7 @@
                             <line x1="16" y1="6" x2="16" y2="22"></line>
                         </svg>
                         <h2 class="card-title">Mapa</h2>
-                        <!-- [NOVO] liga/desliga camadas de Clientes (8) e CEOS (9) -->
+                        <!-- [NOVO] liga/desliga camadas de Clientes (7) e CEOS (8) -->
                         <div class="map-layers" id="mapLayers">
                             <label class="map-layer-chk" title="Mostrar/ocultar clientes no mapa">
                                 <input type="checkbox" id="chkClientes">
@@ -878,11 +836,11 @@
             </div>
             <div class="info-modal-item info-modal-versao">
                 <span class="info-modal-label">Versão</span>
-                <span class="info-modal-value">v.23</span>
+                <span class="info-modal-value">v.24</span>
             </div>
             <div class="info-modal-item">
                 <span class="info-modal-label">Atualização</span>
-                <span class="info-modal-value">Novo painel 7: editar ZIP em lote (números de survey e edições)</span>
+                <span class="info-modal-value">Troca da base IBGE pelo CNEFE; painel "Editar ZIP em lote" removido (Clientes agora é o 7 e KML CEOS o 8)</span>
             </div>
         </div>
     </div>
@@ -913,9 +871,8 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <script src="supabase-config.js"></script>
     <script src="script.js"></script>
-    <script src="editor-zip.js"></script>
     <script src="ui-paineis.js"></script> <!-- [NOVO] painéis recolhidos/lembrados -->
     <script src="ibge-troca.js"></script> <!-- [NOVO] troca da base IBGE por CSV grande -->
-    <script src="clientes-ceos.js"></script> <!-- [NOVO] campos 8 e 9 -->
+    <script src="clientes-ceos.js"></script> <!-- [NOVO] campos 7 e 8 -->
 </body>
 </html>

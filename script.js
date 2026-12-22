@@ -5613,10 +5613,12 @@ function iniciarEspacializacao() {
     }
 
     // [NOVO] CNEFE em Excel pode trazer a coordenada sem separador decimal (-17762357 = -17,762357)
-    const coordCnefe = (v, limite) => { let k = 0; while (v != null && Math.abs(v) > limite && k < 9) { v /= 10; k++; } return v; };
+    // [NOVO] "-16.051.253" (Excel pt-BR com separador de milhar) vira -16051253 e depois -16.051253
+    const numCoord = (v) => (typeof v === 'string' && (v.match(/\./g) || []).length > 1) ? num(v.replace(/\./g, '')) : num(v);
+    const coordCnefe = (v, limite) => { if (v != null && Math.abs(v) > limite && Math.abs(v / 1e6) <= limite) return v / 1e6; let k = 0; while (v != null && Math.abs(v) > limite && k < 9) { v /= 10; k++; } return v; };
 
     function normalizar(r) {
-        let lat = coordCnefe(num(r.latitude), 90), lng = coordCnefe(num(r.longitude), 180);
+        let lat = coordCnefe(numCoord(r.latitude), 90), lng = coordCnefe(numCoord(r.longitude), 180);
         if (lat != null && Math.abs(lat) > 90) lat = null;
         if (lng != null && Math.abs(lng) > 180) lng = null;
         if (lat == null || lng == null) { lat = null; lng = null; }

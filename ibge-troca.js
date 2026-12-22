@@ -144,8 +144,11 @@
 
     // O CNEFE em Excel às vezes vem com a coordenada sem o separador decimal (-17762357 = -17,762357).
     // Se o valor passar do limite (90 lat / 180 lng), divide por 10 até caber (máx. 9 vezes).
+    // "-16.051.253" (Excel pt-BR com separador de milhar) vira -16051253 e depois -16.051253
+    const numCoord = (v) => ((String(v).match(/\./g) || []).length > 1 ? num(String(v).replace(/\./g, '')) : num(v));
     function coord(v, limite) {
         if (v == null) return null;
+        if (Math.abs(v) > limite && Math.abs(v / 1e6) <= limite) return v / 1e6;   // CNEFE: 6 casas decimais
         let k = 0;
         while (Math.abs(v) > limite && k < 9) { v /= 10; k++; }
         return v;
@@ -155,7 +158,7 @@
         const g = (k) => (idx[k] != null ? txt(c[idx[k]]) : '');
         const nome = [g('titulo'), g('logradouro')].filter(Boolean).join(' ');
         if (!nome) return null;
-        let lat = coord(num(g('latitude')), 90), lng = coord(num(g('longitude')), 180);
+        let lat = coord(numCoord(g('latitude')), 90), lng = coord(numCoord(g('longitude')), 180);
         if (lat == null || lng == null || Math.abs(lat) > 90 || Math.abs(lng) > 180) { lat = null; lng = null; }
         let cep = g('cep').replace(/\D/g, '');
         if (cep && cep.length < 8) cep = cep.padStart(8, '0');

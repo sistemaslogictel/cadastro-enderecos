@@ -3,10 +3,10 @@
 // Arquivo novo, carregado depois de script.js.
 // Usa as globais do script.js: map, supabaseClient, escapeHtml, showToast, usuarioEhAdm, XLSX, JSZip.
 //
-// 8. Clientes: planilha (ID, CLIENTE, CEP, COORDENADAS) ou KML/KMZ → public.clientes_mapa
+// 7. Clientes: planilha (ID, CLIENTE, CEP, COORDENADAS) ou KML/KMZ → public.clientes_mapa
 //    Aparecem como casinhas roxas (só o contorno, translúcidas).
 //    Igual ao IBGE: só aparecem os clientes do CEP do logradouro escolhido no roteiro (passos 1 e 2).
-// 9. KML CEOS: KML/KMZ de polígonos → public.ceos_poligonos, desenhados com a cor do próprio KML.
+// 8. KML CEOS: KML/KMZ de polígonos → public.ceos_poligonos, desenhados com a cor do próprio KML.
 // Cada upload APAGA a base anterior e grava a nova (clientes: lotes clientes_lote_* / CEOS: substituir_ceos).
 // Os checkboxes no cabeçalho do mapa ligam/desligam cada camada.
 // ============================================
@@ -508,7 +508,7 @@
         const falar = (html) => (typeof escreverMensagemIA === 'function' ? escreverMensagemIA(html, 300) : toast('CEOS', html));
         if (!temSupabase()) { falar('Não consegui conectar ao Supabase. Recarregue a página (Ctrl+F5).'); return; }
         if (!ceosLista.length) await carregarCeos();
-        if (!ceosLista.length) { falar('Ainda não há polígonos CEOS. Importe o KML no <strong>campo 9</strong> e tente de novo.'); return; }
+        if (!ceosLista.length) { falar('Ainda não há polígonos CEOS. Importe o KML no <strong>campo 8</strong> e tente de novo.'); return; }
         if (typeof iaMensagemInterativa !== 'function') return;
 
         // se já havia um painel CEOS aberto, ele é substituído por este
@@ -889,7 +889,7 @@
     }
 
     // ============================================
-    // UPLOAD — 8. CLIENTES
+    // UPLOAD — 7. CLIENTES
     // ============================================
     $('clientesUploadBtn')?.addEventListener('click', async () => {
         const btn = $('clientesUploadBtn');
@@ -945,7 +945,7 @@
     });
 
     // ============================================
-    // UPLOAD — 9. KML CEOS
+    // UPLOAD — 8. KML CEOS
     // ============================================
     $('ceosUploadBtn')?.addEventListener('click', async () => {
         const btn = $('ceosUploadBtn');
@@ -1026,7 +1026,7 @@
     });
 
     // ============================================
-    // RESUMO DAS BASES (painéis 8 e 9 + dica no cabeçalho do card)
+    // RESUMO DAS BASES (painéis 7 e 8 + dica no cabeçalho do card)
     // "Base atual: 56.000 clientes • 1.200 sem CEP • importada em 21/12/2026 16:40"
     // Usa o histórico importacoes_log (melhorias_dados.sql); sem ele, cai para a data do registro mais novo.
     // ============================================

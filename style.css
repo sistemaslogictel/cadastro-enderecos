@@ -1982,7 +1982,7 @@ ul.ibge-pop { margin: 6px 0 0; padding-left: 16px; font-size: 0.8rem; }
 /* ============================================
    [NOVO] ORGANIZAÇÃO DOS PAINÉIS (UX)
    ============================================ */
-/* separador no menu do topo: 1-4 = fluxo do survey | 5-9 = ferramentas */
+/* separador no menu do topo: 1-4 = fluxo do survey | 5-8 = ferramentas */
 .header-nav .nav-sep {
     width: 1px;
     margin: 4px 3px;
@@ -2044,7 +2044,7 @@ ul.ibge-pop { margin: 6px 0 0; padding-left: 16px; font-size: 0.8rem; }
 .card:has(> .card-body.collapsed) .card-header { border-bottom-color: transparent; cursor: pointer; }
 .card:has(> .card-body.collapsed):hover { border-color: var(--blue); }
 
-/* resumo da base nos painéis 8 e 9 */
+/* resumo da base nos painéis 7 e 8 */
 .base-resumo {
     font-size: 0.8rem;
     color: var(--text-secondary);
