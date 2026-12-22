@@ -2261,3 +2261,22 @@ body.janela-formulario { margin: 0; height: 100vh; display: flex; flex-direction
 .jf-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px; }
 .jf-col { min-height: 0; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding-right: 4px; }
 @media (max-width: 900px) { .jf-main { grid-template-columns: 1fr; overflow-y: auto; } .jf-col { overflow: visible; } }
+
+/* janela do formulário mais compacta: o painel 3 inteiro (até Obs. e o botão) cabe sem rolar */
+.jf-topo { padding: 3px 14px; font-size: 0.75rem; gap: 10px; }
+.jf-topo small { font-size: 0.7rem; }
+.jf-main { gap: 12px; padding: 10px 12px; }
+.jf-col { gap: 10px; }
+body.janela-formulario .card-header { padding: 7px 14px; gap: 10px; }
+body.janela-formulario .card-body { padding: 10px 14px; gap: 6px; }
+body.janela-formulario #formPanel input[type="text"],
+body.janela-formulario #formPanel select { padding: 4px 10px; font-size: 0.84rem; height: 30px; }
+body.janela-formulario #formPanel .field-header { margin-bottom: 2px; }
+body.janela-formulario #formPanel .field-label-sm { margin-bottom: 2px; }
+body.janela-formulario #formPanel .grid-2col { gap: 10px; }
+body.janela-formulario #formPanel .comp-grid { gap: 8px; }
+body.janela-formulario #formPanel .multiuc-row { margin: 2px 0; }
+body.janela-formulario #formPanel .endereco-base-info { padding: 6px 10px; }
+body.janela-formulario #formPanel #addBtn { padding: 9px 16px; margin-top: 4px; }
+/* painel 4 sempre visível na janela do formulário, com ou sem survey cadastrado */
+body.janela-formulario #listPanel { display: block !important; }

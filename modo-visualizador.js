@@ -4,8 +4,8 @@
 // • Duas janelas:
 //   - Esta janela: IA (esquerda) + Mapa (direita), meio a meio. Os botões 5 a 9 do topo
 //     abrem uma gaveta com esses painéis por cima do mapa.
-//   - Segunda janela: à esquerda os painéis 1 e 2 (abertos) e o 4; à direita o painel 3.
-//     Cada lado com sua própria rolagem.
+//   - Segunda janela: à esquerda os painéis 1, 2 e 4 (sanfona: abrir um recolhe os outros);
+//     à direita o painel 3, compacto para caber inteiro. Cada lado com sua própria rolagem.
 //   É a MESMA página (mesmo JavaScript), por isso tudo que se faz numa janela aparece na outra
 //   na hora, igual ao chat em pop-up. Dá para levar cada janela para um monitor.
 //   Fechar a janela do formulário volta para o Clássico.
@@ -27,6 +27,7 @@
     let chatEstadoAntes = null;
     let guardados = [];          // [elemento, marcador] para devolver cada painel ao lugar de origem
     let gaveta = null;           // gaveta dos painéis 5 a 9 nesta janela
+    let obsSanfona = null;       // 1, 2 e 4: abrir um recolhe os outros
     const IDS_ESQ = ['panel1', 'resultsPanel', 'listPanel'];
     const IDS_DIR = ['formPanel'];
     const IDS_GAVETA = ['secaoFerramentas', 'uploadPanel', 'ibgePanel', 'clientesPanel', 'ceosPanel', 'loginsPanel'];
@@ -114,7 +115,8 @@
         moverPara(doc2.getElementById('jfEsq'), IDS_ESQ);
         moverPara(doc2.getElementById('jfDir'), IDS_DIR);
         moverPara(criarGaveta().querySelector('.mv-gaveta-corpo'), IDS_GAVETA);
-        if (typeof expandirCard === 'function') { expandirCard('panel1'); expandirCard('resultsPanel'); expandirCard('formPanel'); }
+        if (typeof expandirCard === 'function') expandirCard('formPanel');
+        ligarSanfona();
 
         // esta janela: mapa e IA meio a meio
         document.body.classList.add('modo-duas-janelas');
@@ -156,6 +158,27 @@
         marcarMenu();
         jan.focus();
     }
+    // Sanfona da coluna esquerda (1, 2 e 4): quando um abre, os outros recolhem.
+    function ligarSanfona() {
+        const corpo = (id) => { const p = doc2 && doc2.getElementById(id); return p ? p.querySelector('.card-body') : null; };
+        const abertos = () => IDS_ESQ.filter(id => { const c = corpo(id); return c && !c.classList.contains('collapsed'); });
+        const recolher = (id) => { if (typeof recolherCard === 'function') recolherCard(id); };
+        // começa com um só aberto: o 1 (ou o que já estava aberto primeiro)
+        const ab = abertos();
+        const manter = ab.length ? ab[0] : 'panel1';
+        if (!ab.length && typeof expandirCard === 'function') expandirCard('panel1');
+        IDS_ESQ.filter(id => id !== manter).forEach(recolher);
+        obsSanfona = new MutationObserver((muts) => {
+            muts.forEach(m => {
+                const c = m.target;
+                if (c.classList.contains('collapsed')) return;          // só reage quando um painel abre
+                const id = c.closest('.card') && c.closest('.card').id;
+                if (!IDS_ESQ.includes(id)) return;
+                IDS_ESQ.filter(o => o !== id).forEach(o => { const oc = corpo(o); if (oc && !oc.classList.contains('collapsed')) recolher(o); });
+            });
+        });
+        IDS_ESQ.forEach(id => { const c = corpo(id); if (c) obsSanfona.observe(c, { attributes: true, attributeFilter: ['class'] }); });
+    }
     function aoFocarPrincipal() {
         const tc = document.getElementById('toastContainer');
         if (tc && tc.ownerDocument !== document) document.body.appendChild(tc);
@@ -170,6 +193,7 @@
         movidos.forEach(n => { if (n.ownerDocument !== document) document.body.appendChild(n); });
         movidos = [];
         aoFocarPrincipal();
+        if (obsSanfona) { obsSanfona.disconnect(); obsSanfona = null; }
         if (obsCorpo) { obsCorpo.disconnect(); obsCorpo = null; }
         if (obsTema) { obsTema.disconnect(); obsTema = null; }
         window.removeEventListener('focus', aoFocarPrincipal);
