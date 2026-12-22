@@ -36,8 +36,8 @@ function garantirXLSX() {
 // COORDENADA DEFAULT (fallback quando OSM não acha o logradouro)
 // ============================================
 const COORD_DEFAULT_FALLBACK = {
-    lat: -22.857891546641735,
-    lng: -43.35499423386818
+    lat: -22.912275933077844,   // [ALTERADO v.29] mesmo ponto da abertura do mapa
+    lng: -43.20609688151766
 };
 
 // ============================================
@@ -528,7 +528,7 @@ function iniciarLogoutAutomatico() {
 // ============================================
 // MAPA
 // ============================================
-const map = L.map('map', { maxZoom: 22, minZoom: 3, zoomControl: false }).setView([-22.90200282, -43.27065822], 15);
+const map = L.map('map', { maxZoom: 22, minZoom: 3, zoomControl: false }).setView([COORD_DEFAULT_FALLBACK.lat, COORD_DEFAULT_FALLBACK.lng], 15);   // [ALTERADO v.29] abre no endereço padrão
 
 // Trava a rolagem interna do card do mapa: overflow "clip" não cria área rolável,
 // então o navegador não consegue deslocar o card (deformando a borda) ao focar/abrir popups
