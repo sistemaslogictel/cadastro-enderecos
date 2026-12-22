@@ -25,6 +25,7 @@
     let movidos = [];            // janelas/avisos que foram para a janela do formulário
     let obsCorpo = null, obsTema = null;
     let chatEstadoAntes = null;
+    const dialogosOriginais = {};
     let guardados = [];          // [elemento, marcador] para devolver cada painel ao lugar de origem
     let gaveta = null;           // gaveta dos painéis 5 a 9 nesta janela
     let obsSanfona = null;       // 1, 2 e 4: abrir um recolhe os outros
@@ -160,6 +161,17 @@
         // a janela de UCs é criada uma vez e reaproveitada: se já existe, vai também
         document.querySelectorAll('.multiuc-overlay').forEach(n => { if (n.ownerDocument === document) { doc2.body.appendChild(n); movidos.push(n); } });
 
+        // [CORREÇÃO v.29f] confirmações ("Remover este survey?") e alertas abertos a partir da janela do
+        // formulário apareciam na OUTRA janela (às vezes em outro monitor) e a tela parecia travada.
+        // Agora aparecem na janela que está em uso.
+        ['confirm', 'alert', 'prompt'].forEach(nome => {
+            const orig = dialogosOriginais[nome] || (dialogosOriginais[nome] = window[nome]);
+            window[nome] = function () {
+                const alvo = (jan && !jan.closed && doc2 && doc2.hasFocus()) ? jan : window;
+                return (alvo === window ? orig : alvo[nome]).apply(alvo, arguments);
+            };
+        });
+
         jan.addEventListener('pagehide', devolver, { once: true });
         window.addEventListener('beforeunload', fecharJanela);
         marcarMenu();
@@ -194,6 +206,7 @@
 
     function devolver() {
         if (!doc2) return;
+        Object.keys(dialogosOriginais).forEach(nome => { window[nome] = dialogosOriginais[nome]; });
         guardados.reverse().forEach(([el, marca]) => { if (marca.parentNode) { marca.parentNode.insertBefore(el, marca); marca.remove(); } else colLeft.appendChild(el); });
         guardados = [];
         if (gaveta) gaveta.hidden = true;

@@ -2040,7 +2040,14 @@ function renderizarSurveys() {
             else if (bt.classList.contains('btn-remover')) {
                 const id = bt.dataset.id;
                 if (!confirm('Remover este survey da lista?')) return;
+                // [CORREÇÃO] se outro survey está em edição, a posição dele na lista muda com a remoção
+                const editado = _surveyEditandoIdx != null ? surveysMemoria[_surveyEditandoIdx] : null;
                 surveysMemoria = surveysMemoria.filter(s => s._id !== id);
+                if (editado) {
+                    const ni = surveysMemoria.indexOf(editado);
+                    if (ni >= 0) _surveyEditandoIdx = ni;
+                    else cancelarEdicaoSurvey(true);   // removeu justamente o que estava em edição
+                }
                 showToast('Removido', 'Survey excluído da lista.', 'success', 2000);
                 renderizarSurveys();
             }
@@ -4197,6 +4204,57 @@ function perguntarQuantidadeLinha() {
 // ============================================
 // IA — ENCONTRAR PADRÃO
 // ============================================
+// ============================================
+// [NOVO] IA — PRÉDIOS (várias UCs) EM SEQUÊNCIA
+// Ex.: Bloco 01 = Apto 101..108, Bloco 02 = 201..208 ... → Bloco 06 = 601..608, Bloco 10 = 1001..1008.
+// Para cada UC (mesma posição em todos os prédios) e para o Nome do Imóvel, se o número final sobe
+// sempre do mesmo tanto, o próximo continua a conta. Pisos, tipos e "quantos por andar" ficam iguais
+// ao último prédio. Zeros à esquerda são mantidos ("01" → "06").
+// ============================================
+function _partesNumero(v) {
+    const m = String(v == null ? '' : v).match(/^(.*?)(\d+)$/);
+    return m ? { prefixo: m[1], num: parseInt(m[2], 10), zeros: m[2].length } : null;
+}
+function _deltaConstante(valores) {
+    const ps = valores.map(_partesNumero);
+    if (ps.some(p => !p) || ps.some(p => p.prefixo !== ps[0].prefixo)) return null;
+    const d = ps[1].num - ps[0].num;
+    if (!ps.every((p, i) => i === 0 || p.num - ps[i - 1].num === d)) return null;
+    const ult = ps[ps.length - 1];
+    return { delta: d, ultimo: ult.num, prefixo: ult.prefixo, zeros: ult.zeros };
+}
+function progressaoPredio(ultimos) {
+    if (!ultimos || ultimos.length < 2 || !ultimos.every(s => s.multiUc && Array.isArray(s.multiUc.ucs))) return null;
+    const n = ultimos[0].multiUc.ucs.length;
+    if (!n || !ultimos.every(s => s.multiUc.ucs.length === n)) return null;
+    const ucs = [];
+    for (let j = 0; j < n; j++) {
+        const p = _deltaConstante(ultimos.map(s => s.multiUc.ucs[j].complemento));
+        ucs.push(p && p.delta !== 0 ? p : null);
+    }
+    const imovel = ultimos.every(s => s.imovel) ? _deltaConstante(ultimos.map(s => s.imovel)) : null;
+    const temUc = ucs.some(Boolean);
+    if (!temUc && !(imovel && imovel.delta)) return null;
+    return { ucs, imovel: imovel && imovel.delta ? imovel : null, passoUc: (ucs.find(Boolean) || {}).delta || 0 };
+}
+function aplicarProgressaoPredio(novo, prog, idx) {
+    const num = (p) => p.prefixo + String(p.ultimo + p.delta * idx).padStart(p.zeros, '0');
+    if (prog.imovel) novo.imovel = num(prog.imovel);
+    if (!novo.multiUc || !Array.isArray(novo.multiUc.ucs)) return;
+    const troca = {};
+    novo.multiUc.ucs.forEach((u, j) => {
+        const p = prog.ucs[j];
+        if (!p) return;
+        const novoC = num(p);
+        troca[String(u.complemento)] = novoC;
+        u.complemento = novoC;
+    });
+    // texto dos grupos ("Apartamento 501 a 508 ...") acompanha a nova numeração
+    (novo.multiUc.grupos || []).forEach(g => {
+        if (g.descricao) g.descricao = String(g.descricao).replace(/\d+/g, t => (t in troca ? troca[t] : t));
+    });
+}
+
 function encontrarPadrao(lista, janela = 5) {
     if (lista.length < janela) return null;
 
@@ -4293,6 +4351,21 @@ function encontrarPadrao(lista, janela = 5) {
             compIndex: c,
             ultimoValor: valores[valores.length - 1],
             delta: d1,
+            ultimos: ultimos
+        };
+    }
+
+    // [NOVO] prédios em sequência só pelas UCs (ou pelo Nome do Imóvel), com fachada e complementos iguais
+    const prog = progressaoPredio(ultimos);
+    if (prog) {
+        return {
+            tipo: 'predio',
+            quantidade: janela,
+            descricao: prog.passoUc ? `prédios (UCs de ${prog.passoUc} em ${prog.passoUc})` : 'prédios',
+            enderecoResumo: `${l0.tipo || ''} ${l0.rua}, ${ultimos[0].numero}, ${l0.bairro || ''}`.trim(),
+            campo: 'ucs',
+            ultimoValor: null,
+            delta: null,
             ultimos: ultimos
         };
     }
@@ -4405,6 +4478,7 @@ function gerarSequenciaIA(quantidade, posicoes, opts = {}) {
     const ultLng = ultimoSurvey.longitude != null ? Number(ultimoSurvey.longitude) : (ultimoSurvey.logradouro && ultimoSurvey.logradouro.lng);
 
     let criados = 0;
+    const progPredio = progressaoPredio(ultimos);   // [NOVO] prédios: UCs e nome que sobem a cada survey
 
     for (let i = 1; i <= quantidade; i++) {
         // numeração: contínua entre as linhas, ou reiniciada em cada linha (opts.reiniciar)
@@ -4425,9 +4499,11 @@ function gerarSequenciaIA(quantidade, posicoes, opts = {}) {
             const comp = novo.complementos[pad.compIndex];
             if (comp) {
                 const prefixo = String(comp.valor).replace(/\d+$/, '');
-                comp.valor = prefixo + String(pad.ultimoValor + pad.delta * idx);
+                const zeros = (String(comp.valor).match(/(\d+)$/) || ['', ''])[1].length;   // [NOVO] mantém "01", "02"...
+                comp.valor = prefixo + String(pad.ultimoValor + pad.delta * idx).padStart(zeros, '0');
             }
         }
+        if (progPredio) aplicarProgressaoPredio(novo, progPredio, idx);   // [NOVO] UCs 601..608, 701..708...
 
         if (opts.qlc && opts.qlc[i - 1]) aplicarQuadraLoteCasa(novo, opts.qlc[i - 1]);   // [NOVO]
 
