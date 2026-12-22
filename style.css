@@ -383,6 +383,7 @@ body {
 }
 
 input[type="text"],
+input[type="password"],
 input[type="file"],
 select,
 textarea {
@@ -398,6 +399,7 @@ textarea {
 }
 
 input[type="text"]:focus,
+input[type="password"]:focus,
 input[type="file"]:focus,
 select:focus,
 textarea:focus {
@@ -2126,3 +2128,14 @@ input[type="file"]::file-selector-button:hover { border-color: var(--blue); colo
 .ibge-mun-todos { margin-bottom: 4px; }
 .ibge-troca-estimativa { margin-top: 6px; font-size: 0.78rem; color: var(--text-secondary); }
 .ibge-troca-estimativa.ibge-troca-alerta { color: #b45309; font-weight: 600; }
+
+/* [NOVO] 9. Logins e técnicos */
+.logins-form .grid-2col { margin-bottom: 8px; }
+.logins-form label small { font-weight: 400; opacity: .7; }
+.logins-lista { margin-top: 12px; overflow-x: auto; }
+.logins-tabela { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.logins-tabela th, .logins-tabela td { padding: 6px 8px; border-bottom: 1px solid var(--border-color, #e2e8f0); text-align: left; white-space: nowrap; }
+.logins-tabela th { font-weight: 600; opacity: .8; }
+.logins-tabela tbody tr { cursor: pointer; }
+.logins-tabela tbody tr:hover { background: var(--bg-secondary, #f5f7fa); }
+.lg-falta { color: #dc2626; font-weight: 600; }

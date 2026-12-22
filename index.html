@@ -50,6 +50,7 @@
                 <!-- [NOVO] 7 e 8 -->
                 <button data-goto="clientesPanel" title="7. Visualização de Clientes" type="button" id="navClientesBtn" style="display:none">7</button>
                 <button data-goto="ceosPanel" title="8. KML CEOS" type="button" id="navCeosBtn" style="display:none">8</button>
+                <button data-goto="loginsPanel" title="9. Logins e técnicos" type="button" id="navLoginsBtn" style="display:none">9</button>
             </nav>
         </div>
         <div class="app-header-right">
@@ -698,6 +699,58 @@
                     </div>
                 </section>
 
+                <!-- [NOVO] 9. Logins e técnicos (só ATR757584) -->
+                <section class="card" id="loginsPanel" style="display:none">
+                    <header class="card-header">
+                        <span class="card-badge">9</span>
+                        <svg class="card-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="9" cy="7" r="4"></circle>
+                            <line x1="19" y1="8" x2="19" y2="14"></line>
+                            <line x1="22" y1="11" x2="16" y2="11"></line>
+                        </svg>
+                        <h2 class="card-title">Logins e técnicos</h2>
+                        <span class="card-hint" id="loginsHint">só ATR757584</span>
+                        <button class="toggle-btn collapsed" data-target="loginsBody" type="button" aria-expanded="false">&#9660;</button>
+                    </header>
+                    <div class="card-body collapsed" id="loginsBody">
+                        <div class="info-box">
+                            <span class="info-icon">i</span>
+                            <span>Cria ou edita um login. O <strong>Nome do técnico no Netwin</strong> é o que sai no XML dos ZIPs gerados por esse login. Para editar, clique no login na lista: deixe a <strong>senha em branco</strong> para manter a atual.</span>
+                        </div>
+                        <form id="loginsForm" class="logins-form" autocomplete="off">
+                            <div class="grid-2col">
+                                <div class="field-group">
+                                    <label for="lgLogin">Login</label>
+                                    <input type="text" id="lgLogin" placeholder="Ex.: ATR682238" autocomplete="off" required>
+                                </div>
+                                <div class="field-group">
+                                    <label for="lgSenha">Senha</label>
+                                    <input type="password" id="lgSenha" placeholder="Mínimo 6 caracteres" autocomplete="new-password">
+                                </div>
+                                <div class="field-group">
+                                    <label for="lgNome">Nome do técnico (como aparece logado)</label>
+                                    <input type="text" id="lgNome" placeholder="Ex.: Marcio Silva" autocomplete="off" required>
+                                </div>
+                                <div class="field-group">
+                                    <label for="lgTecnico">Nome do técnico no Netwin</label>
+                                    <input type="text" id="lgTecnico" placeholder="Ex.: MARCIO SILVA DE SOUSA" autocomplete="off" required>
+                                </div>
+                                <div class="field-group">
+                                    <label for="lgTecnicoId">ID do técnico no Netwin <small>(opcional)</small></label>
+                                    <input type="text" id="lgTecnicoId" placeholder="Ex.: 183330161" inputmode="numeric" autocomplete="off">
+                                </div>
+                            </div>
+                            <div class="camada-acoes">
+                                <button id="lgSalvar" class="btn-primary" type="submit">Salvar login</button>
+                                <button id="lgLimpar" class="btn-camada" type="button">Limpar</button>
+                            </div>
+                        </form>
+                        <div id="lgStatus" class="upload-status" role="status" aria-live="polite"></div>
+                        <div class="logins-lista" id="lgLista">Carregando logins...</div>
+                    </div>
+                </section>
+
             </div>
 
             <!-- COLUNA DIREITA — MAPA -->
@@ -840,11 +893,11 @@
             </div>
             <div class="info-modal-item info-modal-versao">
                 <span class="info-modal-label">Versão</span>
-                <span class="info-modal-value">v.25</span>
+                <span class="info-modal-value">v.26</span>
             </div>
             <div class="info-modal-item">
                 <span class="info-modal-label">Atualização</span>
-                <span class="info-modal-value">Clientes e CEOS por login; cadastro de surveys a partir dos clientes (chat da IA); técnico do XML pelo login</span>
+                <span class="info-modal-value">Painel 9: cadastro de logins e técnicos (ATR757584); clientes e CEOS por login; técnico do XML pelo login</span>
             </div>
         </div>
     </div>
@@ -878,5 +931,6 @@
     <script src="ui-paineis.js"></script> <!-- [NOVO] painéis recolhidos/lembrados -->
     <script src="ibge-troca.js"></script> <!-- [NOVO] troca da base IBGE por CSV grande -->
     <script src="clientes-ceos.js"></script> <!-- [NOVO] campos 7 e 8 -->
+    <script src="logins-admin.js"></script> <!-- [NOVO] 9. logins e técnicos (só ATR757584) -->
 </body>
 </html>

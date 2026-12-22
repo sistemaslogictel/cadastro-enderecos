@@ -22,16 +22,23 @@ const TECNICO_FIXO_ID = '183330161';
 const TECNICO_FIXO_NOME = 'Samuel da Silva Guimaraes';
 
 // [NOVO] Técnico por login: quem gera o ZIP sai como técnico no XML.
-// Login que não está aqui continua saindo com o técnico fixo acima.
-// id: código do técnico no sistema de destino (se ficar vazio, usa o TECNICO_FIXO_ID).
+// 1º) cadastro do painel 9 (tabela tecnicos_login, lido pelo logins-admin.js em window.tecnicoLogin);
+// 2º) reserva abaixo, caso o SQL do painel 9 ainda não tenha sido rodado;
+// 3º) login ATR sem técnico cadastrado: o ZIP é BLOQUEADO (não sai mais como Samuel sem aviso);
+//     logins que não são ATR continuam com o técnico fixo, como antes.
 const TECNICOS_POR_LOGIN = {
+    ATR757584: { id: TECNICO_FIXO_ID, nome: TECNICO_FIXO_NOME },
+    ATR682238: { id: TECNICO_FIXO_ID, nome: TECNICO_FIXO_NOME },
     ATR662943: { id: '', nome: 'MARCIO METELLO DA FONSECA SILVA' },
     ATR739202: { id: '', nome: 'MARCIO SILVA DE SOUSA' }
 };
 function tecnicoDoXml() {
     const login = (sessionStorage.getItem('usuarioLogado') || '').trim().toUpperCase();
-    const t = TECNICOS_POR_LOGIN[login];
-    return { id: (t && t.id) || TECNICO_FIXO_ID, nome: (t && t.nome) || TECNICO_FIXO_NOME };
+    const doBanco = window.tecnicoLogin && window.tecnicoLogin.nome ? window.tecnicoLogin : null;
+    const t = doBanco || TECNICOS_POR_LOGIN[login];
+    if (t) return { id: t.id || TECNICO_FIXO_ID, nome: t.nome, semId: !t.id };
+    if (/^ATR/.test(login)) return null;
+    return { id: TECNICO_FIXO_ID, nome: TECNICO_FIXO_NOME };
 }
 
 // Atributo fixo exigido pelo site de destino na tag raiz <edificio>.
@@ -2692,6 +2699,16 @@ document.getElementById('exportBtn')?.addEventListener('click', async () => {
         return;
     }
 
+    // [NOVO] o ZIP sai com o técnico do login; ATR sem técnico cadastrado não gera
+    const tecnicoZip = tecnicoDoXml();
+    if (!tecnicoZip) {
+        showToast('Técnico não cadastrado', 'Seu login não tem técnico do Netwin cadastrado. Peça ao ATR757584 para cadastrar no painel 9.', 'error', 9000);
+        return;
+    }
+    if (tecnicoZip.semId) {
+        showToast('Técnico sem ID', `O técnico ${tecnicoZip.nome} não tem ID do Netwin cadastrado: o XML sai com o ID ${TECNICO_FIXO_ID}. Cadastre o ID no painel 9.`, 'warning', 9000);
+    }
+
     try {
         if (typeof JSZip === 'undefined') throw new Error('JSZip não carregado.');
         const zip = new JSZip();
@@ -2861,7 +2878,7 @@ function gerarXMLEdificio(survey, logradouro, numero) {
     xml += '    ' + tag('cod_lograd', codLograd) + '\r\n';
     xml += '  </enderecoEdificio>\r\n';
     xml += '  <tecnico>\r\n';
-    const tecnico = tecnicoDoXml();   // [ALTERADO] técnico do login (ou o fixo)
+    const tecnico = tecnicoDoXml() || { id: TECNICO_FIXO_ID, nome: TECNICO_FIXO_NOME };   // [ALTERADO] técnico do login
     xml += '    ' + tag('id', tecnico.id) + '\r\n';
     xml += '    ' + tag('nome', tecnico.nome) + '\r\n';
     xml += '  </tecnico>\r\n';
