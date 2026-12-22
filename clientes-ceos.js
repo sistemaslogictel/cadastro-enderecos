@@ -1077,7 +1077,8 @@
     };
 
     async function lerPlanilhaClientes(file) {
-        if (typeof XLSX === 'undefined') throw new Error('Leitor de planilhas (SheetJS) não carregado. Recarregue (Ctrl+F5).');
+        await (typeof garantirXLSX === 'function' ? garantirXLSX() : Promise.resolve());   // [NOVO] carrega o leitor só agora
+        if (typeof XLSX === 'undefined') throw new Error('Leitor de planilhas (SheetJS) não carregado. Verifique a internet e tente de novo.');
         let wb;
         if (/\.(csv|txt)$/i.test(file.name)) {
             const texto = await file.text();

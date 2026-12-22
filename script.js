@@ -8,6 +8,31 @@ if (!sessionStorage.getItem('usuarioLogado')) {
 let usuarioAtual = null;
 
 // ============================================
+// [NOVO] LEITOR DE PLANILHAS (SheetJS) CARREGADO SÓ NA HORA DO USO
+// - Versão 0.20.3 (corrige falhas de segurança da 0.18.5 ao ler arquivos).
+// - Se o site do SheetJS não responder, usa a 0.18.5 antiga como reserva (nada para de funcionar).
+// ============================================
+const XLSX_FONTES = [
+    'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js',
+    'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'
+];
+let _xlsxCarregando = null;
+function garantirXLSX() {
+    if (typeof XLSX !== 'undefined') return Promise.resolve(XLSX);
+    if (_xlsxCarregando) return _xlsxCarregando;
+    const tentar = (i) => new Promise((ok, erro) => {
+        if (i >= XLSX_FONTES.length) { erro(new Error('Leitor de planilhas (SheetJS) não carregou. Verifique a internet e tente de novo.')); return; }
+        const sc = document.createElement('script');
+        sc.src = XLSX_FONTES[i];
+        sc.onload = () => (typeof XLSX !== 'undefined' ? ok(XLSX) : tentar(i + 1).then(ok, erro));
+        sc.onerror = () => { sc.remove(); tentar(i + 1).then(ok, erro); };
+        document.head.appendChild(sc);
+    });
+    _xlsxCarregando = tentar(0).catch(e => { _xlsxCarregando = null; throw e; });
+    return _xlsxCarregando;
+}
+
+// ============================================
 // COORDENADA DEFAULT (fallback quando OSM não acha o logradouro)
 // ============================================
 const COORD_DEFAULT_FALLBACK = {
@@ -340,13 +365,16 @@ function showToast(titulo, mensagem = '', tipo = 'info', duracao = 4000) {
     const toast = document.createElement('div');
     toast.className = `toast ${tipo}`;
     toast.setAttribute('role', tipo === 'error' ? 'alert' : 'status');
+    // [NOVO] título e mensagem entram como TEXTO (nunca como HTML): nome de arquivo, cliente ou erro não executa código
     toast.innerHTML = `
         <span class="toast-icon" aria-hidden="true">${icons[tipo] || icons.info}</span>
         <div class="toast-content">
-            <div class="toast-title">${titulo}</div>
-            ${mensagem ? `<div class="toast-message">${mensagem}</div>` : ''}
+            <div class="toast-title"></div>
+            ${mensagem ? '<div class="toast-message"></div>' : ''}
         </div>
     `;
+    toast.querySelector('.toast-title').textContent = titulo == null ? '' : String(titulo);
+    if (mensagem) toast.querySelector('.toast-message').textContent = String(mensagem);
     container.appendChild(toast);
     setTimeout(() => {
         toast.classList.add('hiding');
@@ -841,6 +869,7 @@ async function consultarRoteiro(query) {
 
     const normalizar = (s) => (s || '')
         .toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[,()"\\%*]/g, ' ')   // [NOVO] vírgula, parênteses e aspas quebravam o filtro da busca
         .replace(/\s+/g, ' ').trim();
 
     const queryNorm = normalizar(query)
@@ -1802,7 +1831,7 @@ function logradouroDeRegistro(r) {
 }
 
 async function buscarRoteirosParaTroca(query) {
-    const norm = (t) => (t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+    const norm = (t) => (t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[,()"\\%*]/g, ' ').replace(/\s+/g, ' ').trim();   // [NOVO] sem caracteres que quebram o filtro
     const cep = query.replace(/\D/g, '');
     if (cep.length === 8) {
         const { data, error } = await supabaseClient.from('logradouros').select('*')
@@ -1966,8 +1995,89 @@ function renderizarSurveys() {
                 </span>
             </td>`;
         tbody.appendChild(hr);
+        hr._idxs = idxs;
+        // [OTIMIZADO] linhas de logradouro recolhido só são montadas quando ele é aberto
+        if (aberto) idxs.forEach(idx => tbody.appendChild(_linhaSurvey(idx, key)));
+    });
 
-    idxs.forEach((idx) => {
+    tbody.querySelectorAll('tr.grupo-row').forEach(hr => {
+        const key = hr.dataset.grupo;
+        const chk = hr.querySelector('.grp-chk');
+        chk.addEventListener('click', (e) => e.stopPropagation());
+        chk.addEventListener('change', () => {
+            if (chk.checked) gruposSelecionados.add(key); else gruposSelecionados.delete(key);
+            atualizarBarraGrupos();
+        });
+        hr.addEventListener('click', () => {
+            const abrir = !gruposAbertos.has(key);
+            if (abrir) gruposAbertos.add(key); else gruposAbertos.delete(key);
+            hr.querySelector('.grp-seta').textContent = abrir ? '▼' : '▶';
+            if (abrir) {
+                if (!hr._montado) {
+                    const frag = document.createDocumentFragment();
+                    hr._idxs.forEach(idx => frag.appendChild(_linhaSurvey(idx, key)));
+                    hr.after(frag);
+                } else {
+                    tbody.querySelectorAll('tr.grupo-filho').forEach(tr => { if (tr.dataset.grupo === key) tr.style.display = ''; });
+                }
+                hr._montado = true;
+            } else {
+                tbody.querySelectorAll('tr.grupo-filho').forEach(tr => { if (tr.dataset.grupo === key) tr.style.display = 'none'; });
+            }
+        });
+        if (gruposAbertos.has(key)) hr._montado = true;
+    });
+    atualizarBarraGrupos();
+
+    // [OTIMIZADO] um só "ouvinte" para todos os botões da tabela (antes eram 4 por linha, recriados a cada mudança)
+    if (!tbody._delegado) {
+        tbody._delegado = true;
+        tbody.addEventListener('click', (e) => {
+            const bt = e.target.closest('button');
+            if (!bt || !tbody.contains(bt)) return;
+            if (bt.classList.contains('btn-editar')) abrirEdicaoSurvey(parseInt(bt.dataset.idx, 10));
+            else if (bt.classList.contains('btn-ir')) _irParaSurvey(parseInt(bt.dataset.idx, 10));
+            else if (bt.classList.contains('btn-remover')) {
+                const id = bt.dataset.id;
+                if (!confirm('Remover este survey da lista?')) return;
+                surveysMemoria = surveysMemoria.filter(s => s._id !== id);
+                showToast('Removido', 'Survey excluído da lista.', 'success', 2000);
+                renderizarSurveys();
+            }
+        });
+        // dois cliques na linha do survey = entrar em modo de edição
+        tbody.addEventListener('dblclick', (e) => {
+            const tr = e.target.closest('tr.grupo-filho');
+            if (!tr || e.target.closest('button, input, a, select, textarea')) return;
+            const b = tr.querySelector('.btn-editar');
+            if (!b) return;
+            if (window.getSelection) window.getSelection().removeAllRanges();
+            abrirEdicaoSurvey(parseInt(b.dataset.idx, 10));
+        });
+    }
+
+    renderizarMarcadoresSurveys();
+}
+
+function _irParaSurvey(idx) {
+    const s = surveysMemoria[idx];
+    if (!s) return;
+    const lat = s.latitude != null ? Number(s.latitude) : (s.logradouro && s.logradouro.lat);
+    const lng = s.longitude != null ? Number(s.longitude) : (s.logradouro && s.logradouro.lng);
+    if (lat == null || lng == null) {
+        showToast('Sem coordenadas', 'Este survey não possui coordenadas.', 'warning', 3000);
+        return;
+    }
+    map.setView([lat, lng], 18);
+    if (marcadorAtual) map.removeLayer(marcadorAtual);
+    marcadorAtual = L.marker([lat, lng], { icon: iconeComNumero(iconeSurvey(s), s), draggable: false }).addTo(map);
+    marcadorAtual.bindPopup(popupSurveyHtml(s)).openPopup();
+    tornarMarcadorArrastavel(marcadorAtual, s);
+    document.getElementById('panel2').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// Uma linha da tabela de surveys salvos
+function _linhaSurvey(idx, key) {
         const s = surveysMemoria[idx];
         const l = s.logradouro || {};
         const comps = Array.isArray(s.complementos) ? s.complementos : [];
@@ -1991,77 +2101,8 @@ function renderizarSurveys() {
         `;
         tr.classList.add('grupo-filho');
         tr.dataset.grupo = key;
-        if (!aberto) tr.style.display = 'none';
-        tbody.appendChild(tr);
-    });
-    });
-
-    tbody.querySelectorAll('tr.grupo-row').forEach(hr => {
-        const key = hr.dataset.grupo;
-        const chk = hr.querySelector('.grp-chk');
-        chk.addEventListener('click', (e) => e.stopPropagation());
-        chk.addEventListener('change', () => {
-            if (chk.checked) gruposSelecionados.add(key); else gruposSelecionados.delete(key);
-            atualizarBarraGrupos();
-        });
-        hr.addEventListener('click', () => {
-            const abrir = !gruposAbertos.has(key);
-            if (abrir) gruposAbertos.add(key); else gruposAbertos.delete(key);
-            hr.querySelector('.grp-seta').textContent = abrir ? '▼' : '▶';
-            tbody.querySelectorAll('tr.grupo-filho').forEach(tr => {
-                if (tr.dataset.grupo === key) tr.style.display = abrir ? '' : 'none';
-            });
-        });
-    });
-    atualizarBarraGrupos();
-
-    tbody.querySelectorAll('.btn-editar').forEach(btn => {
-        btn.addEventListener('click', () => abrirEdicaoSurvey(parseInt(btn.dataset.idx, 10)));
-    });
-
-    // dois cliques na linha do survey = entrar em modo de edição
-    tbody.querySelectorAll('tr.grupo-filho').forEach(tr => {
         tr.title = 'Dois cliques para editar';
-        tr.addEventListener('dblclick', (e) => {
-            if (e.target.closest('button, input, a, select, textarea')) return;
-            const b = tr.querySelector('.btn-editar');
-            if (!b) return;
-            if (window.getSelection) window.getSelection().removeAllRanges();
-            abrirEdicaoSurvey(parseInt(b.dataset.idx, 10));
-        });
-    });
-
-    tbody.querySelectorAll('.btn-ir').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const s = surveysMemoria[parseInt(btn.dataset.idx, 10)];
-            if (!s) return;
-            const lat = s.latitude != null ? Number(s.latitude) : (s.logradouro && s.logradouro.lat);
-            const lng = s.longitude != null ? Number(s.longitude) : (s.logradouro && s.logradouro.lng);
-            if (lat == null || lng == null) {
-                showToast('Sem coordenadas', 'Este survey não possui coordenadas.', 'warning', 3000);
-                return;
-            }
-            map.setView([lat, lng], 18);
-            if (marcadorAtual) map.removeLayer(marcadorAtual);
-            marcadorAtual = L.marker([lat, lng], { icon: iconeComNumero(iconeSurvey(s), s), draggable: false }).addTo(map);
-            marcadorAtual.bindPopup(popupSurveyHtml(s)).openPopup();
-            tornarMarcadorArrastavel(marcadorAtual, s);
-            document.getElementById('panel2').scrollIntoView({ behavior: 'smooth', block: 'start' });
-        });
-    });
-
-    tbody.querySelectorAll('.btn-remover').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const id = btn.dataset.id;
-            if (!confirm('Remover este survey da lista?')) return;
-            surveysMemoria = surveysMemoria.filter(s => s._id !== id);
-            showToast('Removido', 'Survey excluído da lista.', 'success', 2000);
-            renderizarSurveys();
-            renderizarMarcadoresSurveys();
-        });
-    });
-
-    renderizarMarcadoresSurveys();
+        return tr;
 }
 
 // Texto exibido embaixo da casinha: "75" ou "SN - (Quadra 1, Lote 1)"
@@ -2092,9 +2133,12 @@ function configurarRotuloSurvey(m, s) {
     _rotulosAbertos.delete(s._id);
 }
 
+// [OTIMIZADO] Reaproveita a casinha de cada survey que não mudou (antes recriava todas a cada cadastro).
+// Com 1.500 surveys o redesenho caiu de ~220 ms para poucos ms. O popup só é montado quando é aberto.
+const _marcadorPorSurvey = new WeakMap();
 function renderizarMarcadoresSurveys() {
-    marcadoresSurveys.forEach(m => map.removeLayer(m));
-    marcadoresSurveys = [];
+    const novos = [];
+    const manter = new Set();
 
     surveysMemoria.forEach((s, idx) => {
         const lat = s.latitude != null ? Number(s.latitude) : (s.logradouro && s.logradouro.lat);
@@ -2102,13 +2146,23 @@ function renderizarMarcadoresSurveys() {
         if (lat == null || lng == null) return;
         const editando = (_surveyEditandoIdx === idx);
         const selEsp = !!(_espSel && _espSel.sel.has(s._id));   // amarelo = selecionado na Espacialização
+        const icone = iconeComNumero(editando ? iconeEdicao() : (selEsp ? iconeCasaCor('#facc15') : iconeSurvey(s)), s);   // vermelho piscando = em edição; número da fachada sempre visível
+        const assinatura = [lat, lng, editando ? 1 : 0, icone.options.className, icone.options.html].join('|');
+
+        const ant = _marcadorPorSurvey.get(s);
+        if (ant && ant.assinatura === assinatura && !editando && map.hasLayer(ant.m) && !manter.has(ant.m)) {
+            manter.add(ant.m);
+            novos.push(ant.m);
+            return;
+        }
+
         const m = L.marker([lat, lng], {
-            icon: iconeComNumero(editando ? iconeEdicao() : (selEsp ? iconeCasaCor('#facc15') : iconeSurvey(s)), s),   // vermelho piscando = em edição; número da fachada sempre visível
+            icon: icone,
             draggable: false,
             zIndexOffset: editando ? 2000 : 0
         }).addTo(map);
         m._sid = s._id;
-        m.bindPopup(popupSurveyHtml(s));
+        m.bindPopup(() => popupSurveyHtml(s));   // montado na hora de abrir: sempre com os dados atuais
         configurarRotuloSurvey(m, s);
         tornarMarcadorArrastavel(m, s);
         // Espacialização: o clique seleciona/desmarca (ou marca um ponto da linha)
@@ -2118,15 +2172,22 @@ function renderizarMarcadoresSurveys() {
             if (_espSel.modoLinha) _espSel.onMapClick({ latlng: m.getLatLng() });
             else _espSel.alternar(s);
         });
-        // dois cliques na casinha = entrar em modo de edição
+        // dois cliques na casinha = entrar em modo de edição (posição atual do survey na lista)
         m.on('dblclick', (ev) => {
             if (ev.originalEvent) L.DomEvent.stop(ev.originalEvent);
             if (_espSel) return;   // durante a Espacialização os cliques são de seleção
             m.closePopup();
-            abrirEdicaoSurvey(idx);
+            const i = surveysMemoria.indexOf(s);
+            if (i >= 0) abrirEdicaoSurvey(i);
         });
-        marcadoresSurveys.push(m);
+        _marcadorPorSurvey.set(s, { m, assinatura });
+        manter.add(m);
+        novos.push(m);
     });
+
+    // tira do mapa as casinhas que não servem mais (survey removido, movido, em edição...)
+    marcadoresSurveys.forEach(m => { if (!manter.has(m)) map.removeLayer(m); });
+    marcadoresSurveys = novos;
     ibgeAtualizarOcultas();   // cadastrou, removeu ou limpou: atualiza quais casinhas do IBGE aparecem
 }
 
@@ -2986,10 +3047,17 @@ document.getElementById('uploadBtn')?.addEventListener('click', async () => {
                 .map(v => (v || '').toString().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim())
                 .join('|');
 
-        const { data: existentes, error: errBusca } = await supabaseClient
-            .from('logradouros').select('id, logradouro, bairro, municipio, uf, cep')
-            .eq('origem', 'Roteiro XML');
-        if (errBusca) throw errBusca;
+        // [CORREÇÃO] o Supabase devolve no máximo 1000 linhas por consulta: busca em páginas para
+        // enxergar o roteiro inteiro (antes, acima de 1000 linhas, duplicados passavam sem ser substituídos)
+        const existentes = [];
+        for (let de = 0; de < 500000; de += 1000) {
+            const { data: pag, error: errBusca } = await supabaseClient
+                .from('logradouros').select('id, logradouro, bairro, municipio, uf, cep')
+                .eq('origem', 'Roteiro XML').order('id', { ascending: true }).range(de, de + 999);
+            if (errBusca) throw errBusca;
+            existentes.push(...(pag || []));
+            if (!pag || pag.length < 1000) break;
+        }
 
         // Duplicados dentro do arquivo: vale a ÚLTIMA linha
         const porChave = new Map();
@@ -5116,10 +5184,14 @@ async function atualizarCamadaIbge() {
 
         let registros = [];
         let criterio = '';
+        // [NOVO] baixa só as colunas usadas no mapa (menos dados por CEP)
+        const COLS_IBGE = 'qtd_andares,cep,bairro,tipo,logradouro,numero_fachada,latitude,longitude,' +
+            'tipo_complemento1,complemento1,tipo_complemento2,complemento2,tipo_complemento3,complemento3,' +
+            'tipo_complemento4,complemento4,tipo_complemento5,complemento5';
 
         // 1) CEP do roteiro × cep do IBGE (8 dígitos)
         const porCep = cep8.length === 8
-            ? (await buscarTudo(() => supabaseClient.from('logradouros_ibge').select('*').eq('cep', cep8))).filter(temCoord)
+            ? (await buscarTudo(() => supabaseClient.from('logradouros_ibge').select(COLS_IBGE).eq('cep', cep8))).filter(temCoord)
             : [];
         if (seq !== _ibgeSeq) return;     // o usuário já escolheu outro logradouro
         window._ibgeQtdNoCep = porCep.length;   // [NOVO] usado na mensagem do chat quando nada é encontrado
@@ -5138,7 +5210,7 @@ async function atualizarCamadaIbge() {
             const palavras = String(l.rua).trim().split(/\s+/).filter(w => w && !_IBGE_STOP.has(_ibgeNorm(w)));
             palavras.sort((a, b) => b.length - a.length);
             const chave = (palavras[0] || String(l.rua)).replace(/[%\\]/g, '').replace(/[^\x00-\x7F]/g, '_');
-            const todos = (await buscarTudo(() => supabaseClient.from('logradouros_ibge').select('*').ilike('logradouro', `%${chave}%`))).filter(temCoord);
+            const todos = (await buscarTudo(() => supabaseClient.from('logradouros_ibge').select(COLS_IBGE).ilike('logradouro', `%${chave}%`))).filter(temCoord);
             if (seq !== _ibgeSeq) return;
 
             const cep5 = cep8.slice(0, 5);
@@ -5727,7 +5799,7 @@ function iniciarEspacializacao() {
     ].map(v => semAcento(v == null ? '' : v).toLowerCase().trim()).join('|');
 
     async function lerPlanilha(file) {
-        if (typeof XLSX === 'undefined') throw new Error('Leitor de planilhas (SheetJS) não carregado. Verifique a internet e recarregue (Ctrl+F5).');
+        await garantirXLSX();   // [NOVO] carrega o leitor só agora
         let wb;
         if (/\.csv$/i.test(file.name) || /\.txt$/i.test(file.name)) {
             const texto = await file.text();

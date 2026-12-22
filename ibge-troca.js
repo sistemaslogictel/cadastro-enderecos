@@ -86,7 +86,8 @@
     let cachePlanilha = null;   // { file, linhas } para não ler o Excel duas vezes (análise e envio)
     async function linhasPlanilha(file) {
         if (cachePlanilha && cachePlanilha.file === file) return cachePlanilha.linhas;
-        if (typeof XLSX === 'undefined') throw new Error('Biblioteca de Excel (XLSX) não carregada.');
+        await (typeof garantirXLSX === 'function' ? garantirXLSX() : Promise.resolve());   // [NOVO] carrega o leitor só agora
+        if (typeof XLSX === 'undefined') throw new Error('Leitor de planilhas (SheetJS) não carregado. Verifique a internet e tente de novo.');
         const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', dense: true });
         const ws = wb.Sheets[wb.SheetNames[0]];
         const linhas = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '', blankrows: false });

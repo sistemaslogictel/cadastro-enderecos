@@ -36,8 +36,7 @@
                 </div>
                 <span class="brand-name">LOGICTEL</span>
             </div>
-            <span class="brand-divider"></span>
-            <h1 class="app-title">Cadastro de Roteiro</h1>
+            <!-- [ALTERADO] título "Cadastro de Roteiro" retirado da barra -->
 
             <nav class="header-nav" id="sideNav" aria-label="Navegação rápida entre seções">
                 <button data-goto="panel1" title="1. Buscar Localização" type="button">1</button>
@@ -944,7 +943,7 @@
             document.write('<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"><\/script>');
         }
     </script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- [NOVO] leitor de planilhas (SheetJS) agora é carregado só quando se importa um arquivo (garantirXLSX no script.js) -->
     <script src="supabase-config.js"></script>
     <script src="script.js"></script>
     <script src="ui-paineis.js"></script> <!-- [NOVO] painéis recolhidos/lembrados -->
