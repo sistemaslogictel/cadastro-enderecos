@@ -810,6 +810,14 @@
             </div>
             <span class="ia-header-badge" id="iaHeaderBadge" style="display:none;">1</span>
             <div class="ia-chat-actions">
+                <!-- [NOVO] destacar o chat numa janela pop-up (continua agindo no mapa) -->
+                <button class="ia-chat-btn" id="iaPopupBtn" type="button" title="Abrir em janela pop-up" aria-label="Abrir em janela pop-up">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                        <polyline points="15 3 21 3 21 9"></polyline>
+                        <line x1="10" y1="14" x2="21" y2="3"></line>
+                    </svg>
+                </button>
                 <button class="ia-chat-btn" id="iaMinimizeBtn" type="button" title="Minimizar" aria-label="Minimizar">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <line x1="5" y1="12" x2="19" y2="12"></line>
@@ -893,11 +901,11 @@
             </div>
             <div class="info-modal-item info-modal-versao">
                 <span class="info-modal-label">Versão</span>
-                <span class="info-modal-value">v.26</span>
+                <span class="info-modal-value">v.27</span>
             </div>
             <div class="info-modal-item">
                 <span class="info-modal-label">Atualização</span>
-                <span class="info-modal-value">Painel 9: cadastro de logins e técnicos (ATR757584); clientes e CEOS por login; técnico do XML pelo login</span>
+                <span class="info-modal-value">Chat da IA mais largo e em janela pop-up; Linhas com quadra, lote e casa; painel 9 de logins e técnicos</span>
             </div>
         </div>
     </div>
@@ -932,5 +940,6 @@
     <script src="ibge-troca.js"></script> <!-- [NOVO] troca da base IBGE por CSV grande -->
     <script src="clientes-ceos.js"></script> <!-- [NOVO] campos 7 e 8 -->
     <script src="logins-admin.js"></script> <!-- [NOVO] 9. logins e técnicos (só ATR757584) -->
+    <script src="ia-popup.js"></script> <!-- [NOVO] chat da IA em janela pop-up -->
 </body>
 </html>

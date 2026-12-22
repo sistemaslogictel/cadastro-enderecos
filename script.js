@@ -30,13 +30,13 @@ const TECNICOS_POR_LOGIN = {
     ATR757584: { id: TECNICO_FIXO_ID, nome: TECNICO_FIXO_NOME },
     ATR682238: { id: TECNICO_FIXO_ID, nome: TECNICO_FIXO_NOME },
     ATR662943: { id: '', nome: 'MARCIO METELLO DA FONSECA SILVA' },
-    ATR739202: { id: '', nome: 'MARCIO SILVA DE SOUSA' }
+    ATR739202: { id: '1413055367', nome: 'MARCIO SILVA DE SOUSA' }
 };
 function tecnicoDoXml() {
     const login = (sessionStorage.getItem('usuarioLogado') || '').trim().toUpperCase();
     const doBanco = window.tecnicoLogin && window.tecnicoLogin.nome ? window.tecnicoLogin : null;
     const t = doBanco || TECNICOS_POR_LOGIN[login];
-    if (t) return { id: t.id || TECNICO_FIXO_ID, nome: t.nome, semId: !t.id };
+    if (t) return { id: t.id || '', nome: t.nome, semId: !t.id };   // sem ID cadastrado: <id> vai vazio (não usa o do Samuel)
     if (/^ATR/.test(login)) return null;
     return { id: TECNICO_FIXO_ID, nome: TECNICO_FIXO_NOME };
 }
@@ -2706,7 +2706,7 @@ document.getElementById('exportBtn')?.addEventListener('click', async () => {
         return;
     }
     if (tecnicoZip.semId) {
-        showToast('Técnico sem ID', `O técnico ${tecnicoZip.nome} não tem ID do Netwin cadastrado: o XML sai com o ID ${TECNICO_FIXO_ID}. Cadastre o ID no painel 9.`, 'warning', 9000);
+        showToast('Técnico sem ID', `O técnico ${tecnicoZip.nome} não tem ID do Netwin cadastrado: o XML sai com o ID do técnico vazio.`, 'warning', 7000);
     }
 
     try {
@@ -2762,7 +2762,7 @@ document.getElementById('exportBtn')?.addEventListener('click', async () => {
 // - Tag raiz <edificio> leva xmlns + autorizacao fixos (AUTORIZACAO_FIXA)
 // - <idCEMobile> = número sequencial da moradia (pasta moradiaN -> N)
 // - <logradouro> é só "TIPO NOME", sem concatenar bairro/cidade/UF
-// - Não existe <id> vazio em lugar nenhum (nem endereco, nem técnico)
+// - Não existe <id> vazio em lugar nenhum (nem endereco, nem técnico; exceção: técnico sem ID no painel 9)
 // - <codigoZona>/<nomeZona> vêm do campo "Zona" digitado no formulário
 // - <tecnico> pelo login (TECNICOS_POR_LOGIN); se não houver, TECNICO_FIXO_ID / TECNICO_FIXO_NOME
 // - Complementos vazios são OMITIDOS (renumerados em sequência)
@@ -3638,6 +3638,33 @@ function perguntarLinhas(g) {
             </label>` : ''}
         </div>
         <small id="iaLinInfo" style="display:block;margin-top:6px;color:var(--text-tertiary)"></small>
+        <!-- [NOVO] quadra, lote e casa por linha -->
+        <div class="ia-qlc">
+            <label class="ia-qlc-on"><input type="checkbox" id="iaQlcOn"> <span>Preencher <strong>quadra, lote e casa</strong> nos complementos</span></label>
+            <div id="iaQlcBox" hidden>
+                <div class="ia-qlc-grid ia-qlc-cab"><span>Linha</span><span>Quadra</span><span>Lote de</span><span>até</span></div>
+                <div class="ia-qlc-linhas">${segmentos.map((s, i) => `
+                    <div class="ia-qlc-grid">
+                        <span><span class="ia-qlc-cor" style="background:${s.cor}"></span>Linha ${i + 1}</span>
+                        <input type="text" data-qq="${i}" placeholder="Ex.: 1">
+                        <input type="number" min="0" step="1" data-li="${i}" placeholder="1">
+                        <input type="number" min="0" step="1" data-lf="${i}" placeholder="10">
+                    </div>`).join('')}
+                </div>
+                <label class="ia-qlc-regra">Numeração das casas
+                    <select id="iaQlcRegra">
+                        <option value="continua">Sequência contínua (1, 2, 3, 4...)</option>
+                        <option value="lote">Reiniciar por lote (cada lote começa na Casa 1)</option>
+                        <option value="fixo">Padrão fixo (mesma quantidade de casas em cada lote)</option>
+                        <option value="nenhuma">Sem casa</option>
+                    </select>
+                </label>
+                <label class="ia-qlc-fixo" id="iaQlcFixoWrap" hidden>Casas por lote
+                    <input type="number" id="iaQlcFixo" min="1" step="1" value="2">
+                </label>
+                <small id="iaQlcInfo" class="ia-qlc-info"></small>
+            </div>
+        </div>
         <div class="ia-msg-actions" style="margin-top:8px;">
             <button class="ia-btn ia-btn-success" id="iaLinCriar" type="button">Criar</button>
             <button class="ia-btn ia-btn-secondary" id="iaLinCancelar" type="button">Cancelar</button>
@@ -3659,11 +3686,53 @@ function perguntarLinhas(g) {
         inpQ(i).value = estado[i].n;
         inpD(i).value = estado[i].n > 1 ? +estado[i].step.toFixed(2) : '';
     };
+    // [NOVO] quadra, lote e casa de cada posição, conforme o que foi preenchido por linha
+    const qlcLigado = () => !!div.querySelector('#iaQlcOn')?.checked;
+    const calcularQLC = (posicoes) => {
+        const regra = div.querySelector('#iaQlcRegra').value;
+        const fixo = Math.max(1, parseInt(div.querySelector('#iaQlcFixo').value, 10) || 1);
+        const cfg = segmentos.map((_, i) => ({
+            quadra: (div.querySelector(`[data-qq="${i}"]`).value || '').trim(),
+            ini: parseInt(div.querySelector(`[data-li="${i}"]`).value, 10),
+            fim: parseInt(div.querySelector(`[data-lf="${i}"]`).value, 10)
+        }));
+        const qtdLinha = {};
+        posicoes.forEach(p => { qtdLinha[p.linha] = (qtdLinha[p.linha] || 0) + 1; });
+        let casaGlobal = 0;
+        const lista = posicoes.map(p => {
+            const c = cfg[p.linha], n = qtdLinha[p.linha];
+            const temLote = !isNaN(c.ini);
+            const qtdLotes = temLote && !isNaN(c.fim) ? Math.max(1, c.fim - c.ini + 1) : (temLote ? n : 1);
+            const k = regra === 'fixo' ? fixo : Math.max(1, Math.ceil(n / qtdLotes));   // casas por lote
+            const j = p.ordem - 1;
+            let casa = null;
+            if (regra === 'continua') casa = ++casaGlobal;
+            else if (regra === 'lote' || regra === 'fixo') casa = (j % k) + 1;
+            return { linha: p.linha, quadra: c.quadra || null, lote: temLote ? c.ini + Math.floor(j / k) : null, casa, fimInformado: temLote && !isNaN(c.fim) ? c.fim : null };
+        });
+        return { lista, regra };
+    };
+    const resumoQLC = (posicoes) => {
+        const el = div.querySelector('#iaQlcInfo');
+        if (!el) return;
+        if (!qlcLigado()) { el.innerHTML = ''; return; }
+        const { lista } = calcularQLC(posicoes);
+        const faixa = (vals) => { const v = vals.filter(x => x != null); if (!v.length) return '—'; const a = Math.min(...v), b = Math.max(...v); return a === b ? String(a) : `${a} ao ${b}`; };
+        el.innerHTML = segmentos.map((_, i) => {
+            const it = lista.filter(x => x.linha === i);
+            if (!it.length) return '';
+            const passou = it.some(x => x.fimInformado != null && x.lote > x.fimInformado);
+            return `<div>Linha ${i + 1}: Quadra <strong>${escapeHtml(it[0].quadra || '—')}</strong> • Lotes <strong>${faixa(it.map(x => x.lote))}</strong>` +
+                ` • Casas <strong>${faixa(it.map(x => x.casa))}</strong> (${it.length} surveys)` +
+                (passou ? ` <span style="color:#dc2626">⚠ passa do lote ${it[0].fimInformado}</span>` : '') + '</div>';
+        }).join('');
+    };
     const atualizar = () => {
         const { posicoes, ignoradas } = calcular();
         info.textContent = `Total: ${posicoes.length} survey(s) em ${segmentos.length} linha(s)` +
             (ignoradas ? ` • ${ignoradas} posição(ões) já ocupada(s) ignorada(s)` : '');
         mostrarPreview(posicoes);
+        resumoQLC(posicoes);
     };
 
     segmentos.forEach((_, i) => {
@@ -3695,6 +3764,17 @@ function perguntarLinhas(g) {
         atualizar();
     };
     div.querySelector('#iaLinTodasBtn').addEventListener('click', aplicarTodas);
+    // [NOVO] quadra/lote/casa
+    div.querySelector('#iaQlcOn').addEventListener('change', (e) => {
+        div.querySelector('#iaQlcBox').hidden = !e.target.checked;
+        atualizar();
+        iaChatBody.scrollTop = iaChatBody.scrollHeight;
+    });
+    div.querySelector('#iaQlcRegra').addEventListener('change', (e) => {
+        div.querySelector('#iaQlcFixoWrap').hidden = e.target.value !== 'fixo';
+        atualizar();
+    });
+    div.querySelectorAll('#iaQlcBox input').forEach(inp => inp.addEventListener('input', atualizar));
     div.querySelector('#iaLinTodas').addEventListener('keypress', (e) => { if (e.key === 'Enter') { e.preventDefault(); aplicarTodas(); } });
     atualizar();
 
@@ -3713,10 +3793,19 @@ function perguntarLinhas(g) {
         if (!posicoes.length) { showToast('Nada a criar', 'Nenhuma posição livre nas linhas.', 'warning'); return; }
         if (posicoes.length > 2000) { showToast('Limite excedido', `${posicoes.length} casas passam do máximo de 2000.`, 'warning'); return; }
         const reiniciar = !!div.querySelector('#iaLinReiniciar')?.checked;
+        let qlc = null;   // [NOVO]
+        if (qlcLigado()) {
+            const { lista } = calcularQLC(posicoes);
+            if (!lista.some(x => x.quadra || x.lote != null || x.casa != null)) {
+                showToast('Quadra, lote e casa', 'Preencha a quadra ou os lotes de ao menos uma linha (ou desmarque a opção).', 'warning', 5000);
+                return;
+            }
+            qlc = lista;
+        }
         limparPreviewLinhas();
         div.remove();
-        escreverMensagemUser(`${segmentos.length} linha(s), ${posicoes.length} casas`);
-        gerarSequenciaIA(posicoes.length, posicoes, { reiniciar });
+        escreverMensagemUser(`${segmentos.length} linha(s), ${posicoes.length} casas` + (qlc ? ' com quadra, lote e casa' : ''));
+        gerarSequenciaIA(posicoes.length, posicoes, { reiniciar, qlc });
     });
 }
 
@@ -4176,6 +4265,18 @@ function analisarGeometriaIA(ultimos) {
     return { stepX: step.x, stepY: step.y, k, origemLat: origem.lat, origemLng: origem.lng, ultLat: ult.lat, ultLng: ult.lng, mx, my };
 }
 
+// [NOVO] Grava Quadra, Lote e Casa nos complementos do survey (no começo da lista; os outros
+// complementos que ele já tinha continuam depois, até o limite de 3 do formulário).
+function aplicarQuadraLoteCasa(sv, q) {
+    const ja = new Set(['quadra', 'lote', 'casa']);
+    const outros = (Array.isArray(sv.complementos) ? sv.complementos : []).filter(c => c && !ja.has(_semAcentoId(c.tipo)));
+    const novos = [];
+    if (q.quadra) novos.push({ tipo: 'Quadra', valor: String(q.quadra) });
+    if (q.lote != null) novos.push({ tipo: 'Lote', valor: String(q.lote) });
+    if (q.casa != null) novos.push({ tipo: 'Casa', valor: String(q.casa) });
+    sv.complementos = novos.concat(outros).slice(0, 3);
+}
+
 function gerarSequenciaIA(quantidade, posicoes, opts = {}) {
     if (!iaPendencia) return;
 
@@ -4248,6 +4349,8 @@ function gerarSequenciaIA(quantidade, posicoes, opts = {}) {
                 comp.valor = prefixo + String(pad.ultimoValor + pad.delta * idx);
             }
         }
+
+        if (opts.qlc && opts.qlc[i - 1]) aplicarQuadraLoteCasa(novo, opts.qlc[i - 1]);   // [NOVO]
 
         if (posicoes) {
             novo.latitude = +posicoes[i - 1].lat.toFixed(8);

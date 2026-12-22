@@ -2139,3 +2139,55 @@ input[type="file"]::file-selector-button:hover { border-color: var(--blue); colo
 .logins-tabela tbody tr { cursor: pointer; }
 .logins-tabela tbody tr:hover { background: var(--bg-secondary, #f5f7fa); }
 .lg-falta { color: #dc2626; font-weight: 600; }
+
+/* ============================================
+   [NOVO] CHAT DA IA: mais largo e mais baixo, botões numa linha só
+   ============================================ */
+.ia-chat { width: 640px; }
+.ia-chat[data-state="minimized"] { width: 220px; }
+.ia-modes { display: flex; flex-wrap: nowrap; gap: 6px; padding: 7px 10px; }
+.ia-mode {
+    flex: 1 1 0; min-width: 0;
+    flex-direction: row; gap: 4px;
+    padding: 6px 2px; font-size: 0.7rem;
+    white-space: nowrap;
+}
+.ia-mode > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.ia-mode-ico { font-size: 1rem; }
+.ia-chat-body { max-height: min(340px, calc(100vh - 260px)); min-height: 150px; }
+.ia-msg { max-width: 92%; }
+
+/* janela pop-up (Picture-in-Picture): o chat ocupa a janela inteira */
+.ia-chat.ia-chat-pip {
+    position: static; width: 100%; max-width: none; height: 100vh;
+    border-radius: 0; border: none; box-shadow: none;
+}
+.ia-chat.ia-chat-pip .ia-chat-body { display: flex !important; max-height: none; flex: 1; }
+.ia-chat.ia-chat-pip .ia-chat-footer { display: flex !important; }
+.ia-chat.ia-chat-pip .ia-modes { display: flex !important; }
+.ia-chat.ia-chat-pip #iaMinimizeBtn,
+.ia-chat.ia-chat-pip #iaCloseBtn { display: none; }
+.ia-chat.ia-chat-pip .ia-chat-header { cursor: default; }
+.ia-chat-pip-aviso {
+    position: fixed; right: 20px; bottom: 20px; z-index: 10001;
+    padding: 8px 12px; border-radius: 10px; font-size: 0.8rem; font-weight: 600;
+    background: #7c3aed; color: #fff; box-shadow: var(--shadow-xl); cursor: pointer;
+}
+
+@media (max-width: 700px) {
+    .ia-chat { width: calc(100vw - 24px); }
+    .ia-mode > span:last-child { display: none; }   /* tela estreita: só os ícones */
+}
+
+/* [NOVO] Linhas: quadra, lote e casa */
+.ia-qlc { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border-light); font-size: 0.8rem; }
+.ia-qlc-on { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.ia-qlc-grid { display: grid; grid-template-columns: 1fr 1fr .8fr .8fr; gap: 6px; align-items: center; margin-top: 4px; }
+.ia-qlc-cab { color: var(--text-tertiary); font-weight: 600; margin-top: 8px; }
+.ia-qlc-linhas { max-height: 180px; overflow: auto; }
+.ia-qlc-grid input { width: 100%; padding: 4px 6px; font-size: 0.8rem; font-family: inherit; border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-input); color: var(--text-primary); }
+.ia-qlc-fixo input { border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-input); color: var(--text-primary); }
+.ia-qlc-cor { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; }
+.ia-qlc-regra, .ia-qlc-fixo { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; font-weight: 600; }
+.ia-qlc-regra select, .ia-qlc-fixo input { font-weight: 400; padding: 5px 8px; font-size: 0.8rem; }
+.ia-qlc-info { display: block; margin-top: 8px; color: var(--text-secondary); line-height: 1.6; }
