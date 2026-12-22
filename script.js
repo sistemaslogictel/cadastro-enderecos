@@ -3439,10 +3439,18 @@ function pedirZonaIA(texto, aoConfirmar, aoCancelar) {
 // ============================================
 // IA — VERIFICAR SE DEVE DISPARAR APÓS 5 SURVEYS
 // ============================================
+// [NOVO] A IA compara surveys do mesmo tipo: se o último cadastrado é um imóvel com várias UCs,
+// analisa os prédios; senão, as casas (1 UC). Antes os prédios eram sempre ignorados.
+function _iaMesmoTipo(lista) {
+    const ult = lista[lista.length - 1];
+    const multi = !!(ult && ult.multiUc);
+    return lista.filter(s => !!s.multiUc === multi);
+}
+
 function verificarIAAutomatica() {
     if (_iaJaDisparou) return;
     const alvo = _iaMeta > 0 ? _iaMeta : 5;
-    const recentes = surveysMemoria.slice(_iaCorte).filter(s => !s.multiUc);
+    const recentes = _iaMesmoTipo(surveysMemoria.slice(_iaCorte));   // [ALTERADO] prédios (várias UCs) também contam
     if (recentes.length < alvo) return;
 
     const grupos = {};
@@ -3884,7 +3892,7 @@ function detectarPadroes(manual) {
     const janela = manual ? 5 : _iaJanela;
     _iaJanela = 5;
 
-    const apenas1Uc = (surveysMemoria || []).filter(s => !s.multiUc);
+    const apenas1Uc = _iaMesmoTipo(surveysMemoria || []);   // [ALTERADO] analisa casas OU prédios, conforme o último cadastrado
     if (apenas1Uc.length < 5) {
         escreverMensagemIA(
             `Olá! Eu sou a <strong>IA Logictel</strong>.<br><br>
