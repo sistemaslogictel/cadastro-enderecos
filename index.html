@@ -609,6 +609,24 @@
                             <span>Substituir toda a base IBGE atual antes de importar</span>
                         </label>
                         <div id="ibgeStatus" class="upload-status" role="status" aria-live="polite"></div>
+
+                        <!-- [NOVO] trocar a base IBGE inteira por um CSV grande (CNEFE) -->
+                        <div class="ibge-troca">
+                            <div class="ibge-troca-titulo">Trocar a base inteira (CNEFE: CSV ou Excel)</div>
+                            <small>Apaga a base IBGE atual e usa só o arquivo enviado. Aceita o arquivo do <strong>CNEFE 2022 com endereços</strong> (.csv ou .xlsx, como a planilha de amostra) ou um arquivo com as mesmas colunas da planilha acima. O arquivo é lido em partes e você escolhe os municípios. A base atual continua no mapa até o envio terminar.</small>
+                            <div class="upload-row">
+                                <input type="file" id="ibgeTrocaFile" accept=".csv,.txt,.xlsx,.xlsm,.xls" aria-label="Selecionar CSV ou Excel da base IBGE">
+                                <button id="ibgeTrocaAnalisar" class="btn-camada" type="button">1. Analisar arquivo</button>
+                            </div>
+                            <div id="ibgeTrocaMunicipios"></div>
+                            <div class="ibge-troca-barra" id="ibgeTrocaBarra" hidden><div id="ibgeTrocaProgresso"></div></div>
+                            <div id="ibgeTrocaStatus" class="upload-status" role="status" aria-live="polite"></div>
+                            <div class="camada-acoes">
+                                <button id="ibgeTrocaEnviar" class="btn-primary" type="button" disabled>2. Trocar base IBGE</button>
+                                <button id="ibgeTrocaCancelar" class="btn-camada" type="button" hidden>Cancelar</button>
+                            </div>
+                            <div class="base-resumo" id="ibgeResumo">Base atual: carregando...</div>
+                        </div>
                     </div>
                 </section>
                 <!-- 7. Editar ZIP em lote (todos os logins) -->
@@ -897,6 +915,7 @@
     <script src="script.js"></script>
     <script src="editor-zip.js"></script>
     <script src="ui-paineis.js"></script> <!-- [NOVO] painéis recolhidos/lembrados -->
+    <script src="ibge-troca.js"></script> <!-- [NOVO] troca da base IBGE por CSV grande -->
     <script src="clientes-ceos.js"></script> <!-- [NOVO] campos 8 e 9 -->
 </body>
 </html>

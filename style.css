@@ -2104,3 +2104,25 @@ input[type="file"]::file-selector-button:hover { border-color: var(--blue); colo
     .muc-edit-cab { display: none; }
     .muc-edit-linha { grid-template-columns: 1fr 1fr 28px; }
 }
+
+/* ============================================
+   [NOVO] TROCA DA BASE IBGE (painel 6)
+   ============================================ */
+.ibge-troca {
+    margin-top: 6px; padding: 12px; display: flex; flex-direction: column; gap: 10px;
+    border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-input);
+}
+.ibge-troca-titulo { font-weight: 600; font-size: 0.88rem; color: var(--text-primary); }
+.ibge-troca > small { color: var(--text-secondary); font-size: 0.78rem; line-height: 1.4; }
+.ibge-troca-barra { height: 8px; background: var(--bg-card); border-radius: 999px; overflow: hidden; border: 1px solid var(--border-light); }
+.ibge-troca-barra > div { height: 100%; width: 0; background: var(--blue); transition: width 0.3s; }
+.ibge-mun-busca { width: 100%; padding: 6px 10px; font-size: 0.8rem; font-family: inherit; border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-card); color: var(--text-primary); }
+.ibge-mun-lista { max-height: 220px; overflow-y: auto; margin-top: 6px; border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-card); padding: 4px; }
+.ibge-mun-item { display: flex; align-items: center; gap: 8px; padding: 4px 6px; font-size: 0.8rem; cursor: pointer; border-radius: var(--radius-sm); margin: 0; }
+.ibge-mun-item:hover { background: var(--bg-hover); }
+.ibge-mun-item span { flex: 1; min-width: 0; }
+.ibge-mun-item small { color: var(--text-tertiary); margin-left: 4px; }
+.ibge-mun-item em { font-style: normal; font-size: 0.72rem; font-weight: 600; color: var(--text-secondary); }
+.ibge-mun-todos { margin-bottom: 4px; }
+.ibge-troca-estimativa { margin-top: 6px; font-size: 0.78rem; color: var(--text-secondary); }
+.ibge-troca-estimativa.ibge-troca-alerta { color: #b45309; font-weight: 600; }
