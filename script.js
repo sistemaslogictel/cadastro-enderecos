@@ -2198,8 +2198,13 @@ function ucGerarGrupo(cfg) {
     } else if (modo === 'porPiso') {
         const n = parseInt(cfg.ucsPorPiso, 10);
         if (isNaN(n) || n < 1 || n > 99) return { erro: 'Informe de 1 a 99 UCs por piso.' };
-        for (let k = 0; k < nPisos; k++) for (let j = 1; j <= n; j++) ucs.push(base(String(j), k));
-        resumo = n === 1 ? '1 por piso' : `1 a ${n} por piso`;
+        // [NOVO] por padrão a numeração CONTINUA entre os pisos (piso 1: 1 a 3, piso 2: 4 a 6...).
+        // "Reinicia a cada piso" mantém o comportamento antigo (1 a 3 em todos os pisos).
+        const reinicia = cfg.sequenciaPiso === 'reinicia';
+        for (let k = 0; k < nPisos; k++) for (let j = 1; j <= n; j++) ucs.push(base(String(reinicia ? j : k * n + j), k));
+        resumo = reinicia || nPisos === 1
+            ? (n === 1 ? '1 por piso' : `1 a ${n} por piso`)
+            : `${n} por piso, contínua (1 a ${n * nPisos})`;
     } else if (modo === 'texto') {
         const txt = String(cfg.texto || '').trim();
         if (!txt) return { erro: 'Digite o argumento (ex.: A).' };
@@ -2349,7 +2354,15 @@ function _mucGarantirModal() {
                     <label>Última UC <input type="number" id="mucUf" step="1" placeholder="104"></label>
                     <label>Sequência <select id="mucNum"><option value="continua">Contínua</option><option value="impares">Ímpares</option><option value="pares">Pares</option></select></label>
                 </div>
-                <div id="mucPorPiso" class="muc-grid2" style="display:none;"><label>UCs por piso <input type="number" id="mucQtd" min="1" max="99" step="1" placeholder="4"></label></div>
+                <div id="mucPorPiso" class="muc-grid2" style="display:none;">
+                    <label>UCs por piso <input type="number" id="mucQtd" min="1" max="99" step="1" placeholder="4"></label>
+                    <label>Sequência entre pisos
+                        <select id="mucSeqPiso">
+                            <option value="continua">Contínua (piso 1: 1–3, piso 2: 4–6)</option>
+                            <option value="reinicia">Reinicia a cada piso (1–3 em todos)</option>
+                        </select>
+                    </label>
+                </div>
                 <div id="mucTexto" class="muc-grid2" style="display:none;"><label>Argumento <input type="text" id="mucTxt" maxlength="50" placeholder="A"></label></div>
                 <div class="muc-prev" id="mucPrev"></div>
                 <button type="button" class="btn-add-survey" id="mucAdd">+ Adicionar grupo</button>
@@ -2387,7 +2400,8 @@ function _mucGarantirModal() {
         destinacao: $('mucDest').value, idTipoComplemento: $('mucTipoUc').value, idTipoPiso: $('mucTipoPiso').value,
         modo: $('mucModo').value, numeracao: $('mucNum').value,
         pisoLogicoInicial: $('mucLi').value, pisoLogicoFinal: $('mucLf').value, pisoRealInicial: $('mucRi').value,
-        ucInicial: $('mucUi').value, ucFinal: $('mucUf').value, ucsPorPiso: $('mucQtd').value, texto: $('mucTxt').value
+        ucInicial: $('mucUi').value, ucFinal: $('mucUf').value, ucsPorPiso: $('mucQtd').value, texto: $('mucTxt').value,
+        sequenciaPiso: $('mucSeqPiso').value
     });
     const camposDoModo = () => {
         const sem = UC_COMPL_SEMARG_IDS.includes(Number($('mucTipoUc').value));
@@ -2410,7 +2424,7 @@ function _mucGarantirModal() {
         const amostra = r.ucs.slice(0, 8).map(u => (u.complemento || '—') + (u.pisoLogico !== r.ucs[0].pisoLogico ? '' : '')).join(', ');
         el.textContent = `Vai criar ${r.ucs.length} UC(s): ${amostra}${r.ucs.length > 8 ? '…' : ''}`;
     };
-    ['mucDest', 'mucTipoUc', 'mucTipoPiso', 'mucModo', 'mucNum', 'mucLi', 'mucLf', 'mucRi', 'mucUi', 'mucUf', 'mucQtd', 'mucTxt']
+    ['mucDest', 'mucTipoUc', 'mucTipoPiso', 'mucModo', 'mucNum', 'mucLi', 'mucLf', 'mucRi', 'mucUi', 'mucUf', 'mucQtd', 'mucTxt', 'mucSeqPiso']
         .forEach(id => { $(id).addEventListener('input', prev); $(id).addEventListener('change', prev); });
 
     $('mucTipo').addEventListener('change', () => { _multiUc.tipo = $('mucTipo').value; });
@@ -2436,27 +2450,155 @@ function _mucGarantirModal() {
         renderGrupos(); renderFotos(); multiUcAtualizarResumo();
     });
     const fechar = () => { ov.style.display = 'none'; multiUcAtualizarResumo(); };
-    $('mucOk').addEventListener('click', fechar);
+    $('mucOk').addEventListener('click', () => {
+        // [NOVO] avisa se alguma UC editada ficou sem complemento obrigatório ou repetida
+        const erros = ov._mucProblemas ? ov._mucProblemas() : new Map();
+        if (erros.size) {
+            showToast('Revise as UCs', `${erros.size} UC(s) com problema (complemento obrigatório vazio ou UC repetida). Elas estão marcadas em vermelho no grupo.`, 'warning', 6000);
+            return;
+        }
+        fechar();
+    });
     $('mucFechar').addEventListener('click', fechar);
     ov.addEventListener('mousedown', (e) => { if (e.target === ov) fechar(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ov.style.display === 'flex') fechar(); });
+
+    // [NOVO] Grupos com edição: cada grupo pode ser aberto para editar as UCs uma a uma
+    // (tipo de unidade, complemento/argumento, pisos e destinação), aplicar um tipo a todas
+    // do grupo ou remover UCs soltas. Vale também ao editar um survey já salvo.
+    const _mucAbertos = new Set();
+    const opcoesTipoUc = $('mucTipoUc').innerHTML;
+    const opcoesDest = UC_DESTINACOES.map(([v, n]) => `<option value="${v}">${escapeHtml(n)}</option>`).join('');
+    const opcoesPiso = UC_PISO_IDS.map(id => `<option value="${id}">${escapeHtml(_ucNomeTipo(id))}</option>`).join('');
+
+    // Problemas de uma UC: argumento obrigatório vazio ou UC repetida (mesmo tipo + complemento + piso)
+    function _mucProblemas() {
+        const erros = new Map();
+        const vistos = new Map();
+        _multiUc.ucs.forEach((u, i) => {
+            const id = Number(u.idTipoComplemento);
+            if (UC_COMPL_ARG_OBRIG.has(id) && !String(u.complemento || '').trim()) erros.set(i, `"${u.tipoComplemento}" exige complemento`);
+            if (u.complemento) {
+                const ch = `${id}|${String(u.complemento).trim().toUpperCase()}|${u.pisoLogico}`;
+                if (vistos.has(ch)) { erros.set(i, 'UC repetida'); erros.set(vistos.get(ch), 'UC repetida'); }
+                else vistos.set(ch, i);
+            }
+        });
+        return erros;
+    }
+    ov._mucProblemas = _mucProblemas;
+
+    function renderEdicaoGrupo(g, caixa) {
+        const idxs = [];
+        _multiUc.ucs.forEach((u, i) => { if (u.gid === g.gid) idxs.push(i); });
+        const erros = _mucProblemas();
+        caixa.innerHTML = `
+            <div class="muc-edit-lote">
+                <span>Aplicar a todas do grupo:</span>
+                <select data-lote="tipo">${opcoesTipoUc}</select>
+                <button type="button" class="muc-sec" data-lote="aplicar">Aplicar tipo</button>
+            </div>
+            <div class="muc-edit-tabela">
+                <div class="muc-edit-cab"><span>Tipo de unidade</span><span>Complemento</span><span>Piso lóg.</span><span>Piso real</span><span>Tipo piso</span><span>Destinação</span><span></span></div>
+                ${idxs.map(i => {
+                    const u = _multiUc.ucs[i];
+                    const semArg = UC_COMPL_SEMARG_IDS.includes(Number(u.idTipoComplemento));
+                    const erro = erros.get(i);
+                    return `<div class="muc-edit-linha${erro ? ' muc-edit-erro' : ''}" data-i="${i}" title="${erro ? escapeHtml(erro) : ''}">
+                        <select data-c="tipo">${opcoesTipoUc}</select>
+                        <input type="text" data-c="arg" maxlength="50" value="${escapeHtml(u.complemento || '')}" ${semArg ? 'disabled placeholder="sem argumento"' : 'placeholder="ex.: 1"'}>
+                        <input type="number" data-c="pl" step="1" value="${escapeHtml(u.pisoLogico)}">
+                        <input type="text" data-c="pr" maxlength="20" value="${escapeHtml(u.pisoReal)}">
+                        <select data-c="tp">${opcoesPiso}</select>
+                        <select data-c="dest">${opcoesDest}</select>
+                        <button type="button" data-c="del" title="Remover esta UC">🗑</button>
+                    </div>`;
+                }).join('')}
+            </div>`;
+        caixa.querySelectorAll('.muc-edit-linha').forEach(linha => {
+            const u = _multiUc.ucs[Number(linha.dataset.i)];
+            linha.querySelector('[data-c="tipo"]').value = String(u.idTipoComplemento);
+            linha.querySelector('[data-c="tp"]').value = String(u.idTipoPiso);
+            linha.querySelector('[data-c="dest"]').value = u.destinacao;
+        });
+        const tipoLote = caixa.querySelector('[data-lote="tipo"]');
+        if (idxs.length) tipoLote.value = String(_multiUc.ucs[idxs[0]].idTipoComplemento);
+
+        const marcarEditado = () => { g.editado = true; };
+        const reRender = () => { renderGrupos(); multiUcAtualizarResumo(); };
+
+        caixa.querySelector('[data-lote="aplicar"]').addEventListener('click', () => {
+            const id = Number(tipoLote.value);
+            const semArg = UC_COMPL_SEMARG_IDS.includes(id);
+            idxs.forEach(i => {
+                const u = _multiUc.ucs[i];
+                u.idTipoComplemento = id; u.tipoComplemento = _ucNomeTipo(id);
+                if (semArg) u.complemento = '';
+            });
+            marcarEditado(); reRender();
+        });
+        caixa.addEventListener('change', (e) => {
+            const linha = e.target.closest('.muc-edit-linha');
+            if (!linha) return;
+            const u = _multiUc.ucs[Number(linha.dataset.i)];
+            const c = e.target.dataset.c;
+            if (c === 'tipo') {
+                const id = Number(e.target.value);
+                u.idTipoComplemento = id; u.tipoComplemento = _ucNomeTipo(id);
+                if (UC_COMPL_SEMARG_IDS.includes(id)) u.complemento = '';
+            } else if (c === 'arg') u.complemento = e.target.value.trim();
+            else if (c === 'pl') { const n = parseInt(e.target.value, 10); if (!isNaN(n)) u.pisoLogico = String(n); }
+            else if (c === 'pr') u.pisoReal = e.target.value.trim() || u.pisoLogico;
+            else if (c === 'tp') { u.idTipoPiso = Number(e.target.value); u.tipoPiso = _ucNomeTipo(u.idTipoPiso); }
+            else if (c === 'dest') u.destinacao = e.target.value;
+            marcarEditado(); reRender();
+        });
+        caixa.addEventListener('click', (e) => {
+            const bt = e.target.closest('[data-c="del"]');
+            if (!bt) return;
+            const i = Number(bt.closest('.muc-edit-linha').dataset.i);
+            _multiUc.ucs.splice(i, 1);
+            g.qtd = _multiUc.ucs.filter(u => u.gid === g.gid).length;
+            if (!g.qtd) { _multiUc.grupos = _multiUc.grupos.filter(x => x.gid !== g.gid); _mucAbertos.delete(g.gid); }
+            marcarEditado(); reRender();
+        });
+    }
 
     function renderGrupos() {
         const box = $('mucGrupos');
         $('mucTotal').textContent = _multiUc.ucs.length ? `— ${_multiUc.ucs.length} UC(s) no total` : '';
         if (!_multiUc.grupos.length) { box.innerHTML = '<p class="muc-vazio">Nenhum grupo ainda.</p>'; return; }
+        const rolagem = box.scrollTop;
         box.innerHTML = '';
+        const erros = _mucProblemas();
         _multiUc.grupos.forEach(g => {
-            const row = document.createElement('div');
-            row.className = 'muc-grupo';
-            row.innerHTML = `<span><strong>${g.qtd}</strong> UC(s) — ${escapeHtml(g.descricao)}</span><button type="button" title="Remover grupo">🗑</button>`;
-            row.querySelector('button').addEventListener('click', () => {
+            const temErro = _multiUc.ucs.some((u, i) => u.gid === g.gid && erros.has(i));
+            const aberto = _mucAbertos.has(g.gid);
+            const wrap = document.createElement('div');
+            wrap.className = 'muc-grupo-wrap' + (aberto ? ' aberto' : '');
+            wrap.innerHTML = `
+                <div class="muc-grupo">
+                    <span><strong>${g.qtd}</strong> UC(s) — ${escapeHtml(g.descricao)}${g.editado ? ' <em class="muc-editado">editado</em>' : ''}${temErro ? ' <em class="muc-alerta">⚠ revisar</em>' : ''}</span>
+                    <span class="muc-grupo-acoes">
+                        <button type="button" data-a="editar" title="Editar os complementos das UCs deste grupo">${aberto ? 'Fechar' : '✏️ Editar'}</button>
+                        <button type="button" data-a="remover" title="Remover grupo">🗑</button>
+                    </span>
+                </div>
+                <div class="muc-edit"${aberto ? '' : ' hidden'}></div>`;
+            wrap.querySelector('[data-a="remover"]').addEventListener('click', () => {
                 _multiUc.ucs = _multiUc.ucs.filter(u => u.gid !== g.gid);
                 _multiUc.grupos = _multiUc.grupos.filter(x => x.gid !== g.gid);
+                _mucAbertos.delete(g.gid);
                 renderGrupos(); multiUcAtualizarResumo();
             });
-            box.appendChild(row);
+            wrap.querySelector('[data-a="editar"]').addEventListener('click', () => {
+                if (_mucAbertos.has(g.gid)) _mucAbertos.delete(g.gid); else _mucAbertos.add(g.gid);
+                renderGrupos();
+            });
+            if (aberto) renderEdicaoGrupo(g, wrap.querySelector('.muc-edit'));
+            box.appendChild(wrap);
         });
+        box.scrollTop = rolagem;
     }
     function renderFotos() {
         const box = $('mucFotos');

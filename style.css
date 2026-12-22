@@ -2069,3 +2069,38 @@ input[type="file"]::file-selector-button {
     transition: all var(--transition);
 }
 input[type="file"]::file-selector-button:hover { border-color: var(--blue); color: var(--blue); }
+
+/* ============================================
+   [NOVO] EDIÇÃO DAS UCs (imóvel com várias UCs)
+   ============================================ */
+.multiuc-modal { max-width: 860px; }
+.muc-grupo-wrap { border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-card); }
+.muc-grupo-wrap .muc-grupo { border: none; background: transparent; }
+.muc-grupo-wrap.aberto { border-color: var(--blue); }
+.muc-grupo-acoes { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.muc-grupo-acoes [data-a="editar"] {
+    font-size: 0.75rem; font-family: inherit; padding: 3px 10px;
+    border: 1px solid var(--border-medium); border-radius: var(--radius-md); color: var(--text-primary);
+}
+.muc-grupo-acoes [data-a="editar"]:hover { background: var(--bg-hover); }
+.muc-editado { font-style: normal; font-size: 0.68rem; color: var(--blue); background: var(--bg-input); padding: 1px 6px; border-radius: 999px; }
+.muc-alerta { font-style: normal; font-size: 0.68rem; color: #b91c1c; background: #fee2e2; padding: 1px 6px; border-radius: 999px; }
+.muc-edit { padding: 8px; border-top: 1px dashed var(--border-light); display: flex; flex-direction: column; gap: 8px; }
+.muc-edit[hidden] { display: none; }
+.muc-edit-lote { display: flex; align-items: center; gap: 6px; font-size: 0.75rem; color: var(--text-secondary); flex-wrap: wrap; }
+.muc-edit-lote select { width: auto !important; flex: 1; min-width: 160px; }
+.muc-edit-tabela { display: flex; flex-direction: column; gap: 4px; max-height: 320px; overflow: auto; }
+.muc-edit-cab, .muc-edit-linha {
+    display: grid;
+    grid-template-columns: minmax(120px, 1.6fr) minmax(70px, 1fr) 64px 70px minmax(90px, 1fr) minmax(110px, 1.2fr) 28px;
+    gap: 4px;
+    align-items: center;
+}
+.muc-edit-cab { font-size: 0.68rem; font-weight: 600; color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.03em; position: sticky; top: 0; background: var(--bg-card); padding: 2px 0; }
+.muc-edit-linha select, .muc-edit-linha input { padding: 5px 6px !important; font-size: 0.78rem !important; }
+.muc-edit-linha button { background: none; border: none; cursor: pointer; font-size: 0.9rem; }
+.muc-edit-linha.muc-edit-erro input[data-c="arg"] { border-color: #dc2626 !important; background: #fef2f2 !important; }
+@media (max-width: 700px) {
+    .muc-edit-cab { display: none; }
+    .muc-edit-linha { grid-template-columns: 1fr 1fr 28px; }
+}
