@@ -19,17 +19,31 @@
 
     // Partes do código procuram elementos do chat com document.getElementById/querySelector.
     // Enquanto o chat está no pop-up, essas buscas também olham dentro dele.
+    // Vale também para a janela do formulário do "Modo visualizador" (window.__docsExtras).
     const getOrig = document.getElementById.bind(document);
     const qsOrig = document.querySelector.bind(document);
     const qsaOrig = document.querySelectorAll.bind(document);
-    document.getElementById = (id) => getOrig(id) || (pip ? pip.document.getElementById(id) : null);
-    document.querySelector = (sel) => qsOrig(sel) || (pip ? pip.document.querySelector(sel) : null);
+    const extras = () => [pip && pip.document].concat(window.__docsExtras || []).filter(d => d && d !== document);
+    document.getElementById = (id) => {
+        const el = getOrig(id);
+        if (el) return el;
+        for (const d of extras()) { const x = d.getElementById(id); if (x) return x; }
+        return null;
+    };
+    document.querySelector = (sel) => {
+        const el = qsOrig(sel);
+        if (el) return el;
+        for (const d of extras()) { const x = d.querySelector(sel); if (x) return x; }
+        return null;
+    };
     document.querySelectorAll = (sel) => {
         const a = qsaOrig(sel);
-        if (!pip) return a;
-        const b = pip.document.querySelectorAll(sel);
-        return b.length ? [...a, ...b] : a;
+        const ds = extras();
+        if (!ds.length) return a;
+        const mais = ds.flatMap(d => [...d.querySelectorAll(sel)]);
+        return mais.length ? [...a, ...mais] : a;
     };
+    window.__getElementByIdOriginal = getOrig;
 
     const suportado = () => 'documentPictureInPicture' in window;
 

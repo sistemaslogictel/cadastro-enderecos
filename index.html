@@ -54,6 +54,17 @@
             </nav>
         </div>
         <div class="app-header-right">
+            <!-- [NOVO] Modo visualizador: Clássico / Duas janelas -->
+            <div class="modo-vis">
+                <button class="modo-vis-btn" id="modoVisBtn" type="button" aria-haspopup="menu" title="Escolher como as janelas ficam organizadas">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"></rect><line x1="12" y1="4" x2="12" y2="20"></line></svg>
+                    <span>Modo visualizador</span>
+                </button>
+                <div class="modo-vis-menu" id="modoVisMenu" role="menu" hidden>
+                    <button type="button" role="menuitem" data-modo-vis="classico"><strong>Clássico</strong><small>Tudo nesta janela, como sempre</small></button>
+                    <button type="button" role="menuitem" data-modo-vis="duas"><strong>Duas janelas</strong><small>Formulário numa janela (2 colunas); mapa e IA na outra</small></button>
+                </div>
+            </div>
             <button class="icon-btn icon-btn-export" id="exportHeaderBtn" type="button" title="Exportar XMLs (ZIP)" aria-label="Exportar XMLs (ZIP)" style="display:none;">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -901,11 +912,11 @@
             </div>
             <div class="info-modal-item info-modal-versao">
                 <span class="info-modal-label">Versão</span>
-                <span class="info-modal-value">v.27</span>
+                <span class="info-modal-value">v.28</span>
             </div>
             <div class="info-modal-item">
                 <span class="info-modal-label">Atualização</span>
-                <span class="info-modal-value">Chat da IA mais largo e em janela pop-up; Linhas com quadra, lote e casa; painel 9 de logins e técnicos</span>
+                <span class="info-modal-value">Modo visualizador (Clássico / Duas janelas); chat da IA em pop-up; Linhas com quadra, lote e casa</span>
             </div>
         </div>
     </div>
@@ -941,5 +952,6 @@
     <script src="clientes-ceos.js"></script> <!-- [NOVO] campos 7 e 8 -->
     <script src="logins-admin.js"></script> <!-- [NOVO] 9. logins e técnicos (só ATR757584) -->
     <script src="ia-popup.js"></script> <!-- [NOVO] chat da IA em janela pop-up -->
+    <script src="modo-visualizador.js"></script> <!-- [NOVO] Clássico / Duas janelas -->
 </body>
 </html>

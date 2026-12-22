@@ -2191,3 +2191,56 @@ input[type="file"]::file-selector-button:hover { border-color: var(--blue); colo
 .ia-qlc-regra, .ia-qlc-fixo { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; font-weight: 600; }
 .ia-qlc-regra select, .ia-qlc-fixo input { font-weight: 400; padding: 5px 8px; font-size: 0.8rem; }
 .ia-qlc-info { display: block; margin-top: 8px; color: var(--text-secondary); line-height: 1.6; }
+
+/* ============================================
+   [NOVO] MODO VISUALIZADOR
+   ============================================ */
+.modo-vis { position: relative; }
+.modo-vis-btn {
+    display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px;
+    border: none; border-radius: 8px; cursor: pointer; font: inherit; font-size: 0.82rem; font-weight: 600;
+    background: rgba(255, 255, 255, 0.1); color: #fff; white-space: nowrap;
+}
+.modo-vis-btn:hover, .modo-vis-btn.ativo { background: rgba(255, 255, 255, 0.22); }
+.modo-vis-menu {
+    position: absolute; right: 0; top: calc(100% + 6px); z-index: 10050; min-width: 270px;
+    background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-light);
+    border-radius: 10px; box-shadow: var(--shadow-xl); padding: 6px; display: flex; flex-direction: column; gap: 4px;
+}
+.modo-vis-menu[hidden] { display: none; }
+.modo-vis-menu button {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left;
+    padding: 8px 10px; border: 1px solid transparent; border-radius: 8px; background: transparent;
+    color: inherit; font: inherit; cursor: pointer;
+}
+.modo-vis-menu button small { color: var(--text-tertiary); font-size: 0.75rem; }
+.modo-vis-menu button:hover { background: var(--bg-page); }
+.modo-vis-menu button.ativo { border-color: var(--blue, #2563eb); background: var(--bg-page); }
+
+/* janela principal no modo duas janelas: mapa à esquerda, IA à direita (meio a meio) */
+body.modo-duas-janelas .app-main { max-width: none; }
+body.modo-duas-janelas .layout-2col { display: block; }
+body.modo-duas-janelas .col-right { position: static; width: calc(50vw - 30px); height: calc(100vh - 100px); }
+body.modo-duas-janelas .ia-chat:not(.ia-chat-pip) {
+    position: fixed; left: 50vw; right: 20px; bottom: 20px; width: auto; max-width: none;
+    z-index: 900; /* abaixo do cabeçalho, para o menu do Modo visualizador abrir por cima */
+}
+body.modo-duas-janelas .ia-chat:not(.ia-chat-pip) .ia-chat-body { max-height: none; flex: 1; display: flex !important; }
+body.modo-duas-janelas .ia-chat:not(.ia-chat-pip) .ia-chat-footer { display: flex !important; }
+body.modo-duas-janelas .ia-chat:not(.ia-chat-pip) .ia-modes { display: flex !important; }
+body.modo-duas-janelas .ia-chat:not(.ia-chat-pip) #iaMinimizeBtn,
+body.modo-duas-janelas .ia-chat:not(.ia-chat-pip) #iaCloseBtn { display: none; }
+body.modo-duas-janelas .ia-fab { display: none !important; }
+body.modo-duas-janelas .header-nav button { opacity: .85; }
+
+/* janela do formulário: os painéis em duas colunas */
+body.janela-formulario { margin: 0; background: var(--bg-page); color: var(--text-primary); }
+.jf-topo {
+    position: sticky; top: 0; z-index: 50; display: flex; align-items: baseline; gap: 12px; padding: 12px 20px;
+    background: linear-gradient(90deg, #1e3a8a 0%, #1e40af 100%); color: #fff;
+}
+.jf-topo small { opacity: .75; margin-left: auto; }
+.jf-main { max-width: none; }
+body.janela-formulario .col-left { display: block; column-count: 2; column-gap: 16px; }
+body.janela-formulario .col-left > * { break-inside: avoid; margin-bottom: 16px; }
+@media (max-width: 900px) { body.janela-formulario .col-left { column-count: 1; } }
