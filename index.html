@@ -642,7 +642,7 @@
                     <div class="card-body collapsed" id="clientesBody">
                         <div class="info-box">
                             <span class="info-icon">i</span>
-                            <span>Envie a planilha <strong>.xlsx</strong> com as colunas <strong>ID</strong>, <strong>CLIENTE</strong>, <strong>CEP</strong> e <strong>COORDENADAS</strong> (ex.: <code>-16.0854465,-47.9690715</code>) ou um <strong>KML/KMZ</strong> (pontos ou polígonos). Cada envio <strong>substitui</strong> todos os clientes atuais. Igual ao IBGE, o mapa mostra como casinhas roxas só os clientes do <strong>CEP do logradouro escolhido</strong> no roteiro.</span>
+                            <span>Envie a planilha <strong>.xlsx</strong> com as colunas <strong>ID</strong>, <strong>CLIENTE</strong>, <strong>CEP</strong> e <strong>COORDENADAS</strong> (ex.: <code>-16.0854465,-47.9690715</code>) ou um <strong>KML/KMZ</strong> (pontos ou polígonos). Cada login tem a <strong>sua</strong> base: um envio novo <strong>substitui só os clientes que você subiu</strong>. Igual ao IBGE, o mapa mostra como casinhas roxas só os clientes do <strong>CEP do logradouro escolhido</strong> no roteiro. Para cadastrar surveys a partir deles, use o botão <strong>Clientes</strong> no chat da IA.</span>
                         </div>
                         <div class="upload-row">
                             <input type="file" id="clientesFile" accept=".xlsx,.xls,.csv,.kml,.kmz" aria-label="Selecionar planilha ou KML de clientes">
@@ -677,7 +677,7 @@
                     <div class="card-body collapsed" id="ceosBody">
                         <div class="info-box">
                             <span class="info-icon">i</span>
-                            <span>Envie o arquivo <strong>.kml</strong> ou <strong>.kmz</strong> com os polígonos das CEOS. Cada envio <strong>substitui</strong> todos os polígonos atuais. As cores vêm do próprio KML.</span>
+                            <span>Envie o arquivo <strong>.kml</strong> ou <strong>.kmz</strong> com os polígonos das CEOS. Cada login tem a <strong>sua</strong> base: um envio novo <strong>substitui só as CEOS que você subiu</strong>. As cores vêm do próprio KML.</span>
                         </div>
                         <div class="upload-row">
                             <input type="file" id="ceosFile" accept=".kml,.kmz" aria-label="Selecionar KML CEOS">
@@ -788,6 +788,10 @@
             <button class="ia-mode" type="button" data-modo="ceos" title="Ver clientes por CEOS (ignora o CEP do roteiro)">
                 <span class="ia-mode-ico" aria-hidden="true">🗺️</span><span>CEOS</span>
             </button>
+            <!-- [NOVO] cadastrar surveys a partir dos clientes (igual ao IBGE) -->
+            <button class="ia-mode" type="button" data-modo="clientes" title="Marcar clientes no mapa e cadastrar como surveys" style="display:none">
+                <span class="ia-mode-ico" aria-hidden="true">🟣</span><span>Clientes</span>
+            </button>
         </div>
 
         <div class="ia-chat-body" id="iaChatBody"></div>
@@ -836,11 +840,11 @@
             </div>
             <div class="info-modal-item info-modal-versao">
                 <span class="info-modal-label">Versão</span>
-                <span class="info-modal-value">v.24</span>
+                <span class="info-modal-value">v.25</span>
             </div>
             <div class="info-modal-item">
                 <span class="info-modal-label">Atualização</span>
-                <span class="info-modal-value">Troca da base IBGE pelo CNEFE; painel "Editar ZIP em lote" removido (Clientes agora é o 7 e KML CEOS o 8)</span>
+                <span class="info-modal-value">Clientes e CEOS por login; cadastro de surveys a partir dos clientes (chat da IA); técnico do XML pelo login</span>
             </div>
         </div>
     </div>

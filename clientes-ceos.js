@@ -60,6 +60,29 @@
     // num único <canvas>, só as que estão na área visível, num único traço (1 stroke por quadro).
     // Clique e "hover" são calculados pela distância ao ponto mais próximo.
     // ============================================
+    // [NOVO] "Carimbo" da casinha: o mesmo desenho do IBGE (houseSVG do script.js), pintado de roxo.
+    //  normal = roxo (o canvas aplica a transparência); marcada = amarela, igual à marcação do IBGE.
+    const _CASA_PATH = 'M16 1 L1 15 L1 17 L5 17 L5 33 L12 33 L12 24 L20 24 L20 33 L27 33 L27 17 L31 17 L31 15 Z';
+    const _carimbos = {};
+    function carimboCasa(w, h, marcada, dpr) {
+        const chave = [w, h, marcada ? 1 : 0, dpr].join('|');
+        if (_carimbos[chave]) return _carimbos[chave];
+        const cv = document.createElement('canvas');
+        cv.width = Math.ceil(w * dpr); cv.height = Math.ceil(h * dpr);
+        const ctx = cv.getContext('2d');
+        ctx.scale(cv.width / 32, cv.height / 42);             // viewBox do houseSVG: 32 x 42
+        const corpo = new Path2D(_CASA_PATH);
+        ctx.fillStyle = marcada ? '#facc15' : '#a855f7';
+        ctx.strokeStyle = marcada ? '#b45309' : '#581c87';
+        ctx.lineWidth = 1.6; ctx.lineJoin = 'round';
+        ctx.fill(corpo); ctx.stroke(corpo);
+        ctx.fillRect(7, 5, 4, 7); ctx.strokeRect(7, 5, 4, 7);   // chaminé
+        ctx.fillStyle = 'rgba(0,0,0,0.25)';
+        ctx.beginPath(); ctx.ellipse(16, 41, 9, 1.2, 0, 0, Math.PI * 2); ctx.fill();   // sombra
+        _carimbos[chave] = cv;
+        return cv;
+    }
+
     const CamadaCasasCanvas = L.Layer.extend({
         options: { pane: 'clientesPane', padding: 0.25, cor: '#9333ea' },
         initialize(opts) {
@@ -114,7 +137,8 @@
             ctx.clearRect(0, 0, w, h);
 
             const z = map.getZoom();
-            let s = z >= 17 ? 9 : z >= 15 ? 7 : z >= 13 ? 5 : 3;
+            // [ALTERADO] mesma casinha do IBGE (14x18 px no zoom alto), menor ao afastar
+            let s = z >= 17 ? 9 : z >= 15 ? 7 : z >= 13 ? 5 : 3;   // s = metade da altura da casinha
             this._tam = s;
             const llb = L.latLngBounds(map.layerPointToLatLng(min), map.layerPointToLatLng(min.add([w, h])));
             const sul = llb.getSouth(), norte = llb.getNorth(), oeste = llb.getWest(), leste = llb.getEast();
@@ -124,38 +148,43 @@
             const d = this._dados;
             for (let i = 0; i < d.length; i++) {
                 const c = d[i];
+                if (c._usado) continue;                      // [NOVO] já virou survey: some do mapa (igual ao IBGE)
                 const lat = c.latitude, lng = c.longitude;
                 if (lat < sul || lat > norte || lng < oeste || lng > leste) continue;   // fora da tela: nem projeta
                 const lp = map.latLngToLayerPoint([lat, lng]);
                 vx.push(lp.x); vy.push(lp.y); vi.push(i);
             }
-            // 2) desenho em lotes: um único path gigante deixa o canvas MUITO lento (segundos);
-            //    lotes de 250 desenham 30 mil casinhas em poucos ms. Com muitos pontos na tela, vira bolinha.
+            // 2) [ALTERADO] cada casinha é um "carimbo" pronto (mesmo desenho da casinha do IBGE, em roxo
+            //    translúcido); carimbar milhares de imagens no canvas leva poucos ms.
+            //    Com muitos pontos na tela (ou zoom muito afastado), vira bolinha.
             const bolinha = s <= 3 || vx.length > 8000;
             if (bolinha && s > 3) { s = 3; this._tam = 3; }
-            ctx.strokeStyle = this.options.cor;
-            ctx.globalAlpha = 0.75;
-            ctx.lineWidth = s >= 7 ? 1.8 : 1.3;
-            ctx.lineJoin = 'round';
-            const LOTE = 250;
-            for (let ini = 0; ini < vx.length; ini += LOTE) {
-                ctx.beginPath();
-                const fim = Math.min(ini + LOTE, vx.length);
-                for (let k = ini; k < fim; k++) {
-                    const x = vx[k] - min.x, y = vy[k] - min.y;
-                    if (bolinha) { ctx.moveTo(x + s, y); ctx.arc(x, y, s, 0, Math.PI * 2); continue; }
-                    // casinha (só contorno), com a base no ponto
-                    ctx.moveTo(x, y - 2 * s);
-                    ctx.lineTo(x + s, y - 1.1 * s);
-                    ctx.lineTo(x + 0.75 * s, y - 1.1 * s);
-                    ctx.lineTo(x + 0.75 * s, y);
-                    ctx.lineTo(x - 0.75 * s, y);
-                    ctx.lineTo(x - 0.75 * s, y - 1.1 * s);
-                    ctx.lineTo(x - s, y - 1.1 * s);
-                    ctx.closePath();
+            if (bolinha) {
+                ctx.fillStyle = this.options.cor;
+                ctx.globalAlpha = 0.55;
+                const LOTE = 250;
+                for (let ini = 0; ini < vx.length; ini += LOTE) {
+                    ctx.beginPath();
+                    const fim = Math.min(ini + LOTE, vx.length);
+                    for (let k = ini; k < fim; k++) {
+                        const x = vx[k] - min.x, y = vy[k] - min.y;
+                        ctx.moveTo(x + s, y); ctx.arc(x, y, s, 0, Math.PI * 2);
+                    }
+                    ctx.fill();
                 }
-                ctx.stroke();
+            } else {
+                const hh = 2 * s, ww = Math.round(hh * 14 / 18);
+                const normal = carimboCasa(ww, hh, false, dpr), marcada = carimboCasa(ww, hh, true, dpr);
+                const marcadas = [];
+                ctx.globalAlpha = 0.6;
+                for (let k = 0; k < vx.length; k++) {
+                    if (d[vi[k]]._marcado) { marcadas.push(k); continue; }
+                    ctx.drawImage(normal, vx[k] - min.x - ww / 2, vy[k] - min.y - hh, ww, hh);
+                }
+                ctx.globalAlpha = 1;                          // marcadas (amarelas) por cima, sem transparência
+                marcadas.forEach(k => ctx.drawImage(marcada, vx[k] - min.x - ww / 2, vy[k] - min.y - hh, ww, hh));
             }
+            ctx.globalAlpha = 1;
             this._vx = vx; this._vy = vy; this._vi = vi;
         },
         _maisProximo(lp) {
@@ -171,6 +200,7 @@
             return melhor >= 0 ? this._dados[melhor] : null;
         },
         _aoClicar(e) {
+            if (selCli) return;   // [NOVO] marcação de clientes: o clique é tratado em iniciarCadastroClientes
             if (typeof _modoIA !== 'undefined' && _modoIA) return;   // modo da IA ativo: o clique é dele
             const c = this._maisProximo(e.layerPoint);
             if (!c) return;
@@ -186,7 +216,7 @@
                 const c = this._maisProximo(this._ultimoPonto);
                 const cont = this._map.getContainer();
                 if (!c) { this._fecharDica(); return; }
-                if (!(typeof _modoIA !== 'undefined' && _modoIA)) { cont.style.cursor = 'pointer'; this._cursor = true; }
+                if (!(typeof _modoIA !== 'undefined' && _modoIA) || (_modoIA === 'clientes' && selCli && !selCli.modoLinha)) { cont.style.cursor = 'pointer'; this._cursor = true; }
                 if (this._dicaDe === c) return;
                 this._dicaDe = c;
                 if (!this._dica) this._dica = L.tooltip({ direction: 'top', className: 'cliente-dica' });
@@ -219,6 +249,9 @@
     let versaoCeos = 0;         // muda a cada recarga dos polígonos (invalida o cruzamento cliente × CEOS)
     let cacheTodos = null;      // todos os clientes (carregado só no modo CEOS)
     let modoCeos = null;        // { sel: Set<id>, fora: bool, painel, qtdEl }
+
+    // ---------- [NOVO] Cadastro de clientes (chat da IA, igual ao "Verificar IBGE") ----------
+    let selCli = null;          // marcação em andamento: { sel: Set<cliente>, modoLinha, ... }
 
     // ============================================
     // CHECKBOXES NO CABEÇALHO DO MAPA
@@ -301,6 +334,8 @@
 
     function desenharClientes(linhas, opcoes = {}) {
         const validos = linhas.filter(c => c.latitude != null && c.longitude != null);
+        if (selCli && !opcoes.manterMarcacao) encerrarCadastroClientes(true);   // [NOVO] trocou o que está no mapa
+        marcarUsados(validos);                                                  // [NOVO] já cadastrados somem
         casasClientes.setDados(validos);
         poligonosClientes.clearLayers();
         // contorno tracejado dos clientes vindos de KML com polígono (só em volumes pequenos, para não pesar)
@@ -643,6 +678,252 @@
         if (n.replace(/\s/g, '').includes('ceos')) return true;
         const dist = typeof _distEdicao === 'function' ? _distEdicao : null;
         return !!dist && n.split(' ').some(t => t.length >= 3 && t.length <= 5 && t !== 'caso' && dist(t, 'ceos') <= 1);
+    }
+
+    // ============================================
+    // [NOVO] CADASTRAR CLIENTES (chat da IA) — igual ao "Verificar IBGE", mas com as casinhas roxas.
+    // Marca clicando ou passando uma linha e cria os surveys conforme o roteiro selecionado,
+    // aproveitando as coordenadas do cliente. Fachada: a do IBGE mais próxima (até 15 m) ou "SN".
+    // ============================================
+    const chaveCliente = (c) => 'cli_' + c.id;
+
+    function marcarUsados(lista) {
+        const usadas = new Set((typeof surveysMemoria !== 'undefined' ? surveysMemoria : [])
+            .filter(s => s && s._clienteChave).map(s => s._clienteChave));
+        (lista || casasClientes.getDados()).forEach(c => { c._usado = usadas.has(chaveCliente(c)); });
+    }
+    function atualizarUsados() {
+        marcarUsados();
+        if (selCli) [...selCli.sel].filter(c => c._usado).forEach(c => { selCli.sel.delete(c); c._marcado = false; });
+        casasClientes.setDados(casasClientes.getDados());
+        if (selCli) selCli.atualizar();
+    }
+    const clientesLivres = () => casasClientes.getDados().filter(c => !c._usado);
+
+    function fachadaIbgeProxima(c) {
+        const grupos = (typeof _ibgeGrupos !== 'undefined' && Array.isArray(_ibgeGrupos)) ? _ibgeGrupos : [];
+        let melhor = null, dmin = 15;
+        grupos.forEach(g => {
+            const d = Math.hypot((g.lat - c.latitude) * 110540, (g.lng - c.longitude) * 111320 * Math.cos(c.latitude * Math.PI / 180));
+            if (d <= dmin) { dmin = d; melhor = g; }
+        });
+        return melhor ? String(melhor.fachada == null ? '' : melhor.fachada).trim() : '';
+    }
+
+    function encerrarCadastroClientes(silencioso) {
+        const S = selCli;
+        if (!S) return;
+        selCli = null;
+        if (S.onDomClick) map.getContainer().removeEventListener('click', S.onDomClick, true);
+        if (S.modoLinha) map.getContainer().style.cursor = '';
+        if (S.linhas) map.removeLayer(S.linhas);
+        S.painelEl && S.painelEl.remove();
+        S.perguntaEl && S.perguntaEl.remove();
+        S.zonaEl && S.zonaEl.remove();
+        casasClientes.getDados().forEach(c => { c._marcado = false; });
+        casasClientes.setDados(casasClientes.getDados());
+        if (typeof _modoIA !== 'undefined' && _modoIA === 'clientes' && typeof definirModoIA === 'function') definirModoIA(null);
+        if (!silencioso && typeof escreverMensagemIA === 'function') {
+            escreverMensagemIA('Tudo bem! As casinhas roxas dos clientes continuam no mapa só para consulta.', 300);
+        }
+    }
+
+    async function iniciarCadastroClientes() {
+        if (typeof abrirChatIA === 'function') abrirChatIA();
+        const falar = (html) => (typeof escreverMensagemIA === 'function' ? escreverMensagemIA(html, 300) : toast('Clientes', html));
+        encerrarCadastroClientes(true);
+        const l = (typeof enderecoBaseSelecionado !== 'undefined') ? enderecoBaseSelecionado : null;
+        if (!l || !l.rua) { falar('Para cadastrar clientes, primeiro escolha o logradouro nos passos <strong>1 e 2</strong>. Os surveys seguem esse roteiro.'); return; }
+        if (!temSupabase()) { falar('Não consegui conectar ao Supabase. Recarregue a página (Ctrl+F5).'); return; }
+        const nomeRua = [l.tipo, l.rua].filter(Boolean).join(' ');
+
+        if (!modoCeos) {
+            if (typeof iaMensagemInterativa === 'function') iaMensagemInterativa(`🔎 Buscando os seus clientes do CEP de <strong>${esc(nomeRua)}</strong>...`);
+            await carregarClientes();
+        }
+        marcarUsados();
+        const total = casasClientes.getDados().length;
+        if (!total) {
+            const cep = cepDoRoteiro();
+            falar(modoCeos
+                ? 'Nenhum cliente aparece no mapa com as CEOS marcadas. Marque uma CEOS no painel do modo CEOS.'
+                : `Não há clientes do seu login no CEP <strong>${esc(fmtCep(cep) || 'não informado')}</strong>. Confira se a planilha importada no <strong>campo 7</strong> tem esse CEP.`);
+            return;
+        }
+        const livres = clientesLivres();
+        if (!livres.length) { falar(`Todos os <strong>${total}</strong> cliente(s) deste CEP já foram cadastrados.`); return; }
+
+        visClientes = true;
+        localStorage.setItem('clientesVisivel', '1');
+        aplicarVisibilidade();
+        casasClientes.setDados(casasClientes.getDados());
+        map.fitBounds(L.latLngBounds(livres.map(c => [c.latitude, c.longitude])), { padding: [50, 50], maxZoom: 19 });
+
+        const S = { sel: new Set(), modoLinha: false, pendente: null, linhas: L.layerGroup().addTo(map) };
+        selCli = S;
+        // O clique é capturado no container do mapa ANTES das casinhas do IBGE (que ficam por cima e
+        // "engoliriam" o clique). Só é consumido quando acerta uma casinha roxa.
+        S.onDomClick = (ev) => {
+            if (ev.target && ev.target.closest && ev.target.closest('.leaflet-control')) return;   // botões do mapa
+            if (S.modoLinha) {   // passando linha: o ponto vale mesmo em cima de uma casinha do IBGE
+                ev.stopPropagation(); ev.preventDefault();
+                S.onMapClick({ latlng: map.mouseEventToLatLng(ev) });
+                return;
+            }
+            if (!casasClientes._map) return;
+            const c = casasClientes._maisProximo(map.mouseEventToLayerPoint(ev));
+            if (!c || c._usado) return;
+            ev.stopPropagation(); ev.preventDefault();
+            S.alternar(c);
+        };
+        map.getContainer().addEventListener('click', S.onDomClick, true);
+        S.atualizar = () => { if (S.contadorEl) S.contadorEl.textContent = `${S.sel.size} de ${clientesLivres().length}`; };
+        const marcar = (c, on) => { if (on) S.sel.add(c); else S.sel.delete(c); c._marcado = !!on; };
+        const redesenhar = () => casasClientes.setDados(casasClientes.getDados());
+        S.alternar = (c) => { marcar(c, !S.sel.has(c)); redesenhar(); S.atualizar(); };
+
+        // clientes por onde a linha passa (em pixels, a partir do centro da casinha), na ordem da linha
+        const porLinha = (a, b) => {
+            const pa = map.latLngToContainerPoint(a), pb = map.latLngToContainerPoint(b);
+            const dx = pb.x - pa.x, dy = pb.y - pa.y, len2 = dx * dx + dy * dy;
+            const meio = casasClientes._tam || 9;
+            const achados = [];
+            clientesLivres().forEach(c => {
+                const p = map.latLngToContainerPoint([c.latitude, c.longitude]);
+                const cx = p.x, cy = p.y - meio;
+                let t = len2 ? ((cx - pa.x) * dx + (cy - pa.y) * dy) / len2 : 0;
+                t = Math.max(0, Math.min(1, t));
+                if (Math.hypot(cx - (pa.x + t * dx), cy - (pa.y + t * dy)) <= 12) achados.push({ c, t });
+            });
+            return achados.sort((x, y) => x.t - y.t).map(x => x.c);
+        };
+        const ativarLinha = (on) => {
+            if (S.modoLinha === on) return;
+            S.modoLinha = on;
+            map.getContainer().style.cursor = on ? 'crosshair' : '';   // os cliques chegam por S.onDomClick
+            if (!on && S.pendente) { S.linhas.removeLayer(S.marcaPend); S.pendente = null; S.marcaPend = null; }
+            if (S.btnLinha) S.btnLinha.textContent = on ? 'Cancelar linha' : '✏️ Passar linha';
+            if (on) toast('Passar linha', 'Clique no início e no fim da linha, passando por cima das casinhas roxas.', 'info', 4500);
+        };
+        S.onMapClick = (e) => {
+            const ll = e.latlng;
+            const ponto = () => L.circleMarker(ll, { radius: 5, color: '#f59e0b', fillColor: '#f59e0b', fillOpacity: 1 });
+            if (!S.pendente) { S.pendente = ll; S.marcaPend = ponto().addTo(S.linhas); return; }
+            const a = S.pendente, b = ll;
+            S.pendente = null; S.marcaPend = null;
+            L.polyline([a, b], { color: '#f59e0b', weight: 3, dashArray: '6 6' }).addTo(S.linhas);
+            ponto().addTo(S.linhas);
+            const achados = porLinha(a, b);
+            achados.forEach(c => marcar(c, true));
+            ativarLinha(false);
+            redesenhar(); S.atualizar();
+            if (!achados.length) { falar('A linha não passou por nenhuma casinha roxa. Aproxime o zoom e passe por cima delas.'); return; }
+            perguntar(`A linha passou por <strong>${achados.length}</strong> cliente(s).`);
+        };
+
+        const perguntar = (intro) => {
+            if (!S.sel.size) { toast('Nada marcado', 'Marque ao menos uma casinha roxa.', 'warning'); return; }
+            S.perguntaEl && S.perguntaEl.remove();
+            S.perguntaEl = iaMensagemInterativa(`
+                ${intro ? intro + '<br>' : ''}Total marcado: <strong>${S.sel.size}</strong> cliente(s).<br>
+                Deseja <strong>cadastrar ${S.sel.size} survey(s)</strong> conforme o roteiro selecionado (<strong>${esc(nomeRua)}</strong>), aproveitando as <strong>coordenadas</strong> de cada cliente?
+                <div class="ia-msg-actions" style="margin-top:8px;">
+                    <button class="ia-btn ia-btn-success" data-acao="sim" type="button">Sim, cadastrar</button>
+                    <button class="ia-btn ia-btn-secondary" data-acao="nao" type="button">Continuar marcando</button>
+                </div>`);
+            S.perguntaEl.querySelector('[data-acao="sim"]').addEventListener('click', () => {
+                S.perguntaEl.remove(); S.perguntaEl = null;
+                escreverMensagemUser('Sim, cadastrar');
+                S.zonaEl = pedirZonaIA(
+                    `Qual a <strong>zona</strong> dos <strong>${S.sel.size} survey(s)</strong> que vou cadastrar?`,
+                    (zona) => { S.zonaEl = null; cadastrarMarcados(zona); },
+                    () => { S.zonaEl = null; falar('Cadastro cancelado. Os clientes continuam marcados; clique em <strong>Cadastrar marcados</strong> quando quiser.'); }
+                );
+            });
+            S.perguntaEl.querySelector('[data-acao="nao"]').addEventListener('click', () => {
+                S.perguntaEl.remove(); S.perguntaEl = null;
+                escreverMensagemUser('Continuar marcando');
+            });
+        };
+
+        const cadastrarMarcados = (zona) => {
+            const base = Date.now();
+            let criados = 0, comFachada = 0;
+            [...S.sel].forEach(c => {
+                const fach = fachadaIbgeProxima(c);
+                if (fach) comFachada++;
+                surveysMemoria.push({
+                    _id: 'cli_' + (++_surveyIdSeq),
+                    _ia: true,
+                    _cliente: true,
+                    _clienteChave: chaveCliente(c),   // vínculo: a casinha roxa some depois de cadastrada
+                    logradouro: { ...l },
+                    numero: fach || 'SN',
+                    pisos: null,
+                    zona: zona || null,
+                    observacoes: null,
+                    imovel: null,
+                    tipoImovel: null,
+                    complementos: [],
+                    latitude: +Number(c.latitude).toFixed(8),
+                    longitude: +Number(c.longitude).toFixed(8),
+                    created_at: new Date(base + criados).toISOString()
+                });
+                criados++;
+            });
+            encerrarCadastroClientes(true);
+            renderizarSurveys();
+            if (typeof expandirCard === 'function') expandirCard('listPanel');
+            falar(`✅ Pronto! Criei <strong>${criados} survey(s)</strong> a partir dos clientes, com as coordenadas de cada um.` +
+                `<br>Fachada: <strong>${comFachada}</strong> vieram do IBGE mais próximo (até 15 m)` +
+                (criados - comFachada ? ` e <strong>${criados - comFachada}</strong> ${criados - comFachada === 1 ? 'ficou' : 'ficaram'} como <strong>SN</strong>` : '') + '.' +
+                `<br><br>Eles aparecem na lista com <strong>fundo verde</strong> e a etiqueta <strong>🤖 IA</strong>.`);
+            // libera a IA para um novo ciclo (igual ao cadastro pelo IBGE)
+            try { _iaCorte = surveysMemoria.length; _iaJaDisparou = false; _iaMeta = 0; } catch (e) { /* versão antiga do script.js */ }
+        };
+
+        if (typeof definirModoIA === 'function') definirModoIA('clientes');
+        S.painelEl = iaMensagemInterativa(`
+            <div class="ia-card-title">🟣 Cadastrar clientes</div>
+            <strong>${esc(nomeRua)}</strong>
+            <small>${modoCeos ? 'Clientes das CEOS marcadas no modo CEOS.' : 'Clientes do CEP ' + esc(fmtCep(cepDoRoteiro())) + ' (só os que o seu login importou).'}</small>
+            <div class="ia-stats">
+                <span class="ia-stat">Disponíveis <strong>${livres.length}</strong></span>
+                <span class="ia-stat ia-stat-destaque">Marcados <strong data-contador></strong></span>
+            </div>
+            <ol class="ia-passos">
+                <li>Clique nas casinhas roxas do mapa, ou use <strong>Passar linha</strong> para marcar todas por onde a linha passar.</li>
+                <li>Clique em <strong>Cadastrar marcados</strong>. A fachada vem do IBGE mais próximo; sem IBGE por perto, fica <strong>SN</strong>.</li>
+            </ol>
+            <div class="ia-msg-actions">
+                <button class="ia-btn ia-btn-secondary" data-acao="linha" type="button">✏️ Passar linha</button>
+                <button class="ia-btn ia-btn-secondary" data-acao="todas" type="button">Marcar todos</button>
+                <button class="ia-btn ia-btn-secondary" data-acao="limpar" type="button">Limpar</button>
+            </div>
+            <div class="ia-msg-actions">
+                <button class="ia-btn ia-btn-success" data-acao="cadastrar" type="button">Cadastrar marcados</button>
+                <button class="ia-btn ia-btn-secondary" data-acao="encerrar" type="button">Encerrar</button>
+            </div>`);
+        S.contadorEl = S.painelEl.querySelector('[data-contador]');
+        S.btnLinha = S.painelEl.querySelector('[data-acao="linha"]');
+        const bt = (a) => S.painelEl.querySelector(`[data-acao="${a}"]`);
+        S.btnLinha.addEventListener('click', () => ativarLinha(!S.modoLinha));
+        bt('todas').addEventListener('click', () => {
+            ativarLinha(false);
+            clientesLivres().forEach(c => marcar(c, true));
+            redesenhar(); S.atualizar();
+            perguntar('Marquei todos os clientes.');
+        });
+        bt('limpar').addEventListener('click', () => { [...S.sel].forEach(c => marcar(c, false)); redesenhar(); S.atualizar(); });
+        bt('cadastrar').addEventListener('click', () => perguntar(''));
+        bt('encerrar').addEventListener('click', () => { escreverMensagemUser('Encerrar'); encerrarCadastroClientes(); });
+        S.atualizar();
+    }
+
+    // "clientes", "cadastrar clientes", "cliente"...
+    function intencaoClientes(txt) {
+        const n = String(txt || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        return /client/.test(n);
     }
 
     // ============================================
@@ -1037,8 +1318,10 @@
 
     async function ultimaImportacao(tipo, tabela) {
         try {
-            const { data, error } = await sb().from('importacoes_log').select('registros, sem_cep, criado_em')
-                .eq('tipo', tipo).order('criado_em', { ascending: false }).limit(1);
+            let q = sb().from('importacoes_log').select('registros, sem_cep, criado_em').eq('tipo', tipo);
+            const uid = (typeof usuarioAtual !== 'undefined' && usuarioAtual && usuarioAtual.id) || null;
+            if (uid) q = q.eq('usuario_id', uid);   // [NOVO] cada login vê a data da SUA última importação
+            const { data, error } = await q.order('criado_em', { ascending: false }).limit(1);
             if (!error && data && data.length) return data[0];
         } catch (e) { /* tabela de histórico ainda não criada */ }
         try {
@@ -1091,6 +1374,7 @@
         ['clientesPanel', 'navClientesBtn', 'ceosPanel', 'navCeosBtn'].forEach(id => {
             if ($(id)) $(id).style.display = adm ? '' : 'none';
         });
+        document.querySelectorAll('#iaModes .ia-mode[data-modo="clientes"]').forEach(b => { b.style.display = adm ? '' : 'none'; });
     }
 
     function iniciarClientesCeos() {
@@ -1116,12 +1400,17 @@
 
     // Gancho no chat da IA: botão "CEOS" (data-modo="ceos") e comando digitado "CEOS".
     // Também sem alterar o script.js: embrulha executarModoIA e processarComandoChatIA.
-    if (typeof NOMES_MODO_IA === 'object' && NOMES_MODO_IA) NOMES_MODO_IA.ceos = 'Visualizar por CEOS';
+    if (typeof NOMES_MODO_IA === 'object' && NOMES_MODO_IA) {
+        NOMES_MODO_IA.ceos = 'Visualizar por CEOS';
+        NOMES_MODO_IA.clientes = 'Cadastrar clientes';   // [NOVO]
+    }
     if (typeof window.executarModoIA === 'function') {
         const originalModo = window.executarModoIA;
         window.executarModoIA = function (modo) {
+            if (modo !== 'clientes') encerrarCadastroClientes(true);   // [NOVO] um modo por vez
             const r = originalModo.apply(this, arguments);   // encerra marcações de outros modos, como sempre
             if (modo === 'ceos') iniciarModoCeos();
+            else if (modo === 'clientes') iniciarCadastroClientes();   // [NOVO]
             return r;
         };
     }
@@ -1130,10 +1419,24 @@
         window.processarComandoChatIA = function (txt) {
             if (intencaoCeos(txt)) {
                 if (typeof escreverMensagemUser === 'function') escreverMensagemUser(txt);
-                iniciarModoCeos();
+                window.executarModoIA('ceos');
+                return;
+            }
+            if (intencaoClientes(txt) && ehAdm()) {   // [NOVO]
+                if (typeof escreverMensagemUser === 'function') escreverMensagemUser(txt);
+                window.executarModoIA('clientes');
                 return;
             }
             return originalCmd.apply(this, arguments);
+        };
+    }
+    // [NOVO] cadastrou, removeu ou limpou surveys: atualiza quais clientes já foram usados
+    if (typeof window.renderizarSurveys === 'function') {
+        const originalRender = window.renderizarSurveys;
+        window.renderizarSurveys = function () {
+            const r = originalRender.apply(this, arguments);
+            try { atualizarUsados(); } catch (e) { console.warn('[CLIENTES] usados:', e); }
+            return r;
         };
     }
 

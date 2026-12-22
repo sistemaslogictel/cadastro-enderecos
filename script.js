@@ -21,6 +21,19 @@ const COORD_DEFAULT_FALLBACK = {
 const TECNICO_FIXO_ID = '183330161';
 const TECNICO_FIXO_NOME = 'Samuel da Silva Guimaraes';
 
+// [NOVO] Técnico por login: quem gera o ZIP sai como técnico no XML.
+// Login que não está aqui continua saindo com o técnico fixo acima.
+// id: código do técnico no sistema de destino (se ficar vazio, usa o TECNICO_FIXO_ID).
+const TECNICOS_POR_LOGIN = {
+    ATR662943: { id: '', nome: 'MARCIO METELLO DA FONSECA SILVA' },
+    ATR739202: { id: '', nome: 'MARCIO SILVA DE SOUSA' }
+};
+function tecnicoDoXml() {
+    const login = (sessionStorage.getItem('usuarioLogado') || '').trim().toUpperCase();
+    const t = TECNICOS_POR_LOGIN[login];
+    return { id: (t && t.id) || TECNICO_FIXO_ID, nome: (t && t.nome) || TECNICO_FIXO_NOME };
+}
+
 // Atributo fixo exigido pelo site de destino na tag raiz <edificio>.
 // Se precisar trocar no futuro, mude só aqui.
 const AUTORIZACAO_FIXA = '5590eeaed0604e85ba7a72fe5dc92e1e';
@@ -2734,7 +2747,7 @@ document.getElementById('exportBtn')?.addEventListener('click', async () => {
 // - <logradouro> é só "TIPO NOME", sem concatenar bairro/cidade/UF
 // - Não existe <id> vazio em lugar nenhum (nem endereco, nem técnico)
 // - <codigoZona>/<nomeZona> vêm do campo "Zona" digitado no formulário
-// - <tecnico> hardcoded (TECNICO_FIXO_ID / TECNICO_FIXO_NOME)
+// - <tecnico> pelo login (TECNICOS_POR_LOGIN); se não houver, TECNICO_FIXO_ID / TECNICO_FIXO_NOME
 // - Complementos vazios são OMITIDOS (renumerados em sequência)
 // ============================================
 function gerarXMLEdificio(survey, logradouro, numero) {
@@ -2848,8 +2861,9 @@ function gerarXMLEdificio(survey, logradouro, numero) {
     xml += '    ' + tag('cod_lograd', codLograd) + '\r\n';
     xml += '  </enderecoEdificio>\r\n';
     xml += '  <tecnico>\r\n';
-    xml += '    ' + tag('id', TECNICO_FIXO_ID) + '\r\n';
-    xml += '    ' + tag('nome', TECNICO_FIXO_NOME) + '\r\n';
+    const tecnico = tecnicoDoXml();   // [ALTERADO] técnico do login (ou o fixo)
+    xml += '    ' + tag('id', tecnico.id) + '\r\n';
+    xml += '    ' + tag('nome', tecnico.nome) + '\r\n';
     xml += '  </tecnico>\r\n';
     xml += '  <empresa>\r\n';
     xml += '    ' + tag('id', '6') + '\r\n';
