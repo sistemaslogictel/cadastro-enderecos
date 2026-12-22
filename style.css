@@ -2217,12 +2217,16 @@ input[type="file"]::file-selector-button:hover { border-color: var(--blue); colo
 .modo-vis-menu button:hover { background: var(--bg-page); }
 .modo-vis-menu button.ativo { border-color: var(--blue, #2563eb); background: var(--bg-page); }
 
-/* janela principal no modo duas janelas: mapa à esquerda, IA à direita (meio a meio) */
+/* janela principal no modo duas janelas: IA à esquerda, Mapa à direita (meio a meio) */
 body.modo-duas-janelas .app-main { max-width: none; }
 body.modo-duas-janelas .layout-2col { display: block; }
-body.modo-duas-janelas .col-right { position: static; width: calc(50vw - 30px); height: calc(100vh - 100px); }
+body.modo-duas-janelas .col-left { display: none; }
+body.modo-duas-janelas .col-right {
+    position: static; width: calc(50vw - 30px); margin-left: calc(50vw - 10px); height: calc(100vh - 100px);
+    isolation: isolate; /* controles do mapa não passam por cima da gaveta 5 a 9 */
+}
 body.modo-duas-janelas .ia-chat:not(.ia-chat-pip) {
-    position: fixed; left: 50vw; right: 20px; bottom: 20px; width: auto; max-width: none;
+    position: fixed; left: 20px; right: auto; bottom: 20px; width: calc(50vw - 30px); max-width: none;
     z-index: 900; /* abaixo do cabeçalho, para o menu do Modo visualizador abrir por cima */
 }
 body.modo-duas-janelas .ia-chat:not(.ia-chat-pip) .ia-chat-body { max-height: none; flex: 1; display: flex !important; }
@@ -2231,16 +2235,29 @@ body.modo-duas-janelas .ia-chat:not(.ia-chat-pip) .ia-modes { display: flex !imp
 body.modo-duas-janelas .ia-chat:not(.ia-chat-pip) #iaMinimizeBtn,
 body.modo-duas-janelas .ia-chat:not(.ia-chat-pip) #iaCloseBtn { display: none; }
 body.modo-duas-janelas .ia-fab { display: none !important; }
-body.modo-duas-janelas .header-nav button { opacity: .85; }
 
-/* janela do formulário: os painéis em duas colunas */
-body.janela-formulario { margin: 0; background: var(--bg-page); color: var(--text-primary); }
+/* gaveta dos painéis 5 a 9 (abre pelos botões 5 a 9 do topo, por cima do mapa) */
+.mv-gaveta {
+    position: fixed; top: 60px; right: 0; bottom: 0; width: min(760px, 50vw); z-index: 950;
+    display: flex; flex-direction: column; background: var(--bg-page);
+    border-left: 1px solid var(--border-light); box-shadow: var(--shadow-xl);
+}
+.mv-gaveta[hidden] { display: none; }
+.mv-gaveta-topo {
+    display: flex; align-items: center; justify-content: space-between; padding: 10px 16px;
+    background: var(--bg-card); border-bottom: 1px solid var(--border-light);
+}
+.mv-gaveta-fechar { border: none; background: transparent; color: var(--text-secondary); font-size: 1.1rem; cursor: pointer; padding: 4px 8px; border-radius: 6px; }
+.mv-gaveta-fechar:hover { background: var(--bg-page); }
+.mv-gaveta-corpo { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+
+/* janela do formulário: esquerda 1, 2 e 4 | direita 3, cada lado com sua rolagem */
+body.janela-formulario { margin: 0; height: 100vh; display: flex; flex-direction: column; overflow: hidden; background: var(--bg-page); color: var(--text-primary); }
 .jf-topo {
-    position: sticky; top: 0; z-index: 50; display: flex; align-items: baseline; gap: 12px; padding: 12px 20px;
+    flex: none; display: flex; align-items: baseline; gap: 12px; padding: 12px 20px;
     background: linear-gradient(90deg, #1e3a8a 0%, #1e40af 100%); color: #fff;
 }
 .jf-topo small { opacity: .75; margin-left: auto; }
-.jf-main { max-width: none; }
-body.janela-formulario .col-left { display: block; column-count: 2; column-gap: 16px; }
-body.janela-formulario .col-left > * { break-inside: avoid; margin-bottom: 16px; }
-@media (max-width: 900px) { body.janela-formulario .col-left { column-count: 1; } }
+.jf-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px; }
+.jf-col { min-height: 0; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding-right: 4px; }
+@media (max-width: 900px) { .jf-main { grid-template-columns: 1fr; overflow-y: auto; } .jf-col { overflow: visible; } }

@@ -1,8 +1,11 @@
 // ============================================
 // [NOVO] MODO VISUALIZADOR: Clássico / Duas janelas
 // • Clássico: tudo como sempre.
-// • Duas janelas: o formulário (painéis 1 a 9) vai para uma segunda janela do navegador,
-//   em duas colunas; esta janela fica com o mapa e a IA, meio a meio.
+// • Duas janelas:
+//   - Esta janela: IA (esquerda) + Mapa (direita), meio a meio. Os botões 5 a 9 do topo
+//     abrem uma gaveta com esses painéis por cima do mapa.
+//   - Segunda janela: à esquerda os painéis 1 e 2 (abertos) e o 4; à direita o painel 3.
+//     Cada lado com sua própria rolagem.
 //   É a MESMA página (mesmo JavaScript), por isso tudo que se faz numa janela aparece na outra
 //   na hora, igual ao chat em pop-up. Dá para levar cada janela para um monitor.
 //   Fechar a janela do formulário volta para o Clássico.
@@ -22,6 +25,33 @@
     let movidos = [];            // janelas/avisos que foram para a janela do formulário
     let obsCorpo = null, obsTema = null;
     let chatEstadoAntes = null;
+    let guardados = [];          // [elemento, marcador] para devolver cada painel ao lugar de origem
+    let gaveta = null;           // gaveta dos painéis 5 a 9 nesta janela
+    const IDS_ESQ = ['panel1', 'resultsPanel', 'listPanel'];
+    const IDS_DIR = ['formPanel'];
+    const IDS_GAVETA = ['secaoFerramentas', 'uploadPanel', 'ibgePanel', 'clientesPanel', 'ceosPanel', 'loginsPanel'];
+    const getLocal = (id) => (window.__getElementByIdOriginal || document.getElementById.bind(document))(id);
+    function moverPara(destino, ids) {
+        ids.forEach(id => {
+            const el = getLocal(id) || (doc2 && doc2.getElementById(id));
+            if (!el || el.parentNode === destino) return;
+            const marca = el.ownerDocument.createComment('mv:' + id);
+            el.parentNode.insertBefore(marca, el);
+            guardados.push([el, marca]);
+            destino.appendChild(el);
+        });
+    }
+    function criarGaveta() {
+        if (gaveta) return gaveta;
+        gaveta = document.createElement('aside');
+        gaveta.className = 'mv-gaveta';
+        gaveta.id = 'mvGaveta';
+        gaveta.hidden = true;
+        gaveta.innerHTML = '<div class="mv-gaveta-topo"><strong>Ferramentas (5 a 9)</strong><button type="button" class="mv-gaveta-fechar" title="Fechar">✕</button></div><div class="mv-gaveta-corpo"></div>';
+        gaveta.querySelector('.mv-gaveta-fechar').addEventListener('click', () => { gaveta.hidden = true; });
+        document.body.appendChild(gaveta);
+        return gaveta;
+    }
 
     // ---------- menu ----------
     function marcarMenu() {
@@ -72,7 +102,7 @@
         doc2.write('<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Cadastro do survey • LOGICTEL</title></head>' +
             '<body class="janela-formulario"><header class="jf-topo"><strong>LOGICTEL</strong><span>Cadastro do survey</span>' +
             '<small>O mapa e a IA estão na outra janela. Fechar esta janela volta para o modo Clássico.</small></header>' +
-            '<main class="app-main jf-main" id="jfMain"></main></body></html>');
+            '<main class="jf-main"><div class="jf-col" id="jfEsq"></div><div class="jf-col" id="jfDir"></div></main></body></html>');
         doc2.close();
         copiarEstilos(doc2);
         copiarTema();
@@ -80,7 +110,11 @@
         obsTema.observe(document.documentElement, { attributes: true });
 
         window.__docsExtras = (window.__docsExtras || []).filter(d => d !== doc2).concat(doc2);
-        doc2.getElementById('jfMain').appendChild(colLeft);   // o formulário inteiro vai para a outra janela
+        // painéis 1, 2 e 4 à esquerda; 3 à direita (na outra janela). 5 a 9 na gaveta desta janela.
+        moverPara(doc2.getElementById('jfEsq'), IDS_ESQ);
+        moverPara(doc2.getElementById('jfDir'), IDS_DIR);
+        moverPara(criarGaveta().querySelector('.mv-gaveta-corpo'), IDS_GAVETA);
+        if (typeof expandirCard === 'function') { expandirCard('panel1'); expandirCard('resultsPanel'); expandirCard('formPanel'); }
 
         // esta janela: mapa e IA meio a meio
         document.body.classList.add('modo-duas-janelas');
@@ -130,7 +164,9 @@
 
     function devolver() {
         if (!doc2) return;
-        layout.insertBefore(colLeft, layout.firstChild);
+        guardados.reverse().forEach(([el, marca]) => { if (marca.parentNode) { marca.parentNode.insertBefore(el, marca); marca.remove(); } else colLeft.appendChild(el); });
+        guardados = [];
+        if (gaveta) gaveta.hidden = true;
         movidos.forEach(n => { if (n.ownerDocument !== document) document.body.appendChild(n); });
         movidos = [];
         aoFocarPrincipal();
@@ -151,8 +187,16 @@
         setTimeout(devolver, 300);   // garantia, se o navegador não avisar
     }
 
-    // botões 1 a 9 do topo: no modo duas janelas, levam para a janela do formulário
-    document.querySelectorAll('.header-nav button').forEach(b => b.addEventListener('click', () => { if (jan && !jan.closed) jan.focus(); }));
+    // botões do topo no modo duas janelas: 1 a 4 levam para a janela do formulário; 5 a 9 abrem a gaveta aqui
+    document.querySelectorAll('.header-nav button').forEach(b => b.addEventListener('click', () => {
+        if (!jan || jan.closed) return;
+        if (IDS_GAVETA.includes(b.dataset.goto)) {
+            criarGaveta().hidden = false;
+            requestAnimationFrame(() => { if (typeof irParaCard === 'function') irParaCard(b.dataset.goto); });
+        } else {
+            jan.focus();
+        }
+    }));
     window.addEventListener('resize', posicionarChat);
     marcarMenu();
 })();
