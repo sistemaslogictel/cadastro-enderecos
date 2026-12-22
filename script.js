@@ -5549,16 +5549,18 @@ function iniciarEspacializacao() {
     const ALIAS = {
         qtd_andares: ['qtd_andares', 'andares', 'qtde_andares', 'numero_andares', 'n_andares', 'qtd_pavimentos', 'pavimentos'],
         cep: ['cep'],
-        bairro: ['bairro'],
-        tipo: ['tipo', 'tipo_logradouro', 'tipo_lograd', 'tipo_de_logradouro'],
-        logradouro: ['logradouro', 'rua', 'nome_logradouro', 'nome_do_logradouro', 'endereco'],
-        numero_fachada: ['numero_fachada', 'numero', 'num_fachada', 'fachada', 'numero_da_fachada', 'n_fachada'],
+        bairro: ['bairro', 'dsc_localidade'],
+        tipo: ['tipo', 'tipo_logradouro', 'tipo_lograd', 'tipo_de_logradouro', 'nom_tipo_seglogr'],
+        titulo: ['nom_titulo_seglogr'],                        // [NOVO] CNEFE: título (DOUTOR, DEPUTADO...)
+        logradouro: ['logradouro', 'rua', 'nome_logradouro', 'nome_do_logradouro', 'endereco', 'nom_seglogr'],
+        numero_fachada: ['numero_fachada', 'numero', 'num_fachada', 'fachada', 'numero_da_fachada', 'n_fachada', 'num_endereco'],
+        modificador: ['dsc_modificador'],                      // [NOVO] CNEFE: SN, A, B...
         latitude: ['latitude', 'lat'],
         longitude: ['longitude', 'lng', 'lon', 'long']
     };
     for (let i = 1; i <= 5; i++) {
-        ALIAS['tipo_complemento' + i] = ['tipo_complemento' + i, 'tipo_complemento_' + i, 'tipo_comp' + i, 'tipo_comp_' + i];
-        ALIAS['complemento' + i] = ['complemento' + i, 'complemento_' + i, 'comp' + i, 'comp_' + i];
+        ALIAS['tipo_complemento' + i] = ['tipo_complemento' + i, 'tipo_complemento_' + i, 'tipo_comp' + i, 'tipo_comp_' + i, 'nom_comp_elem' + i];
+        ALIAS['complemento' + i] = ['complemento' + i, 'complemento_' + i, 'comp' + i, 'comp_' + i, 'val_comp_elem' + i];
     }
     const campoDoCabecalho = {};
     Object.entries(ALIAS).forEach(([campo, nomes]) => nomes.forEach(n => { if (!(n in campoDoCabecalho)) campoDoCabecalho[n] = campo; }));
@@ -5581,9 +5583,9 @@ function iniciarEspacializacao() {
         let wb;
         if (/\.csv$/i.test(file.name) || /\.txt$/i.test(file.name)) {
             const texto = await file.text();
-            const primeira = texto.split(/\r?\n/)[0] || '';
+            const primeira = (texto.split(/\r?\n/)[0] || '').replace(/^\uFEFF/, '');
             const sep = primeira.includes(';') ? ';' : (primeira.includes('\t') ? '\t' : ',');
-            wb = XLSX.read(texto, { type: 'string', FS: sep });
+            wb = XLSX.read(texto, { type: 'string', FS: sep, raw: true });   // [NOVO] raw: mantém "01", CEP etc. como texto
         } else {
             wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
         }
@@ -5592,15 +5594,18 @@ function iniciarEspacializacao() {
         return linhas.map(lin => {
             const r = {};
             Object.keys(lin).forEach(k => {
-                const campo = campoDoCabecalho[normCab(k)];
+                const campo = campoDoCabecalho[normCab(String(k).replace(/^\uFEFF/, ''))];
                 if (campo && !(campo in r)) r[campo] = lin[k];
             });
             return r;
         });
     }
 
+    // [NOVO] CNEFE em Excel pode trazer a coordenada sem separador decimal (-17762357 = -17,762357)
+    const coordCnefe = (v, limite) => { let k = 0; while (v != null && Math.abs(v) > limite && k < 9) { v /= 10; k++; } return v; };
+
     function normalizar(r) {
-        let lat = num(r.latitude), lng = num(r.longitude);
+        let lat = coordCnefe(num(r.latitude), 90), lng = coordCnefe(num(r.longitude), 180);
         if (lat != null && Math.abs(lat) > 90) lat = null;
         if (lng != null && Math.abs(lng) > 180) lng = null;
         if (lat == null || lng == null) { lat = null; lng = null; }
@@ -5612,8 +5617,9 @@ function iniciarEspacializacao() {
             cep: cep || null,
             bairro: txt(r.bairro) || null,
             tipo: txt(r.tipo) || null,
-            logradouro: txt(r.logradouro),
-            numero_fachada: txt(r.numero_fachada) || null,
+            // [NOVO] CNEFE: logradouro = título + nome; número 0 = "SN" (ou o modificador)
+            logradouro: [txt(r.titulo), txt(r.logradouro)].filter(Boolean).join(' '),
+            numero_fachada: numeroFachada(r),
             latitude: lat != null ? +lat.toFixed(8) : null,
             longitude: lng != null ? +lng.toFixed(8) : null,
             origem: 'IBGE',
@@ -5624,6 +5630,14 @@ function iniciarEspacializacao() {
             out['complemento' + i] = txt(r['complemento' + i]) || null;
         }
         return out;
+    }
+
+    function numeroFachada(r) {
+        const n = txt(r.numero_fachada);
+        if (!('modificador' in r)) return n || null;           // planilha no padrão antigo: igual a antes
+        const mod = txt(r.modificador);
+        if (!n || n === '0') return mod || 'SN';
+        return (mod && mod.toUpperCase() !== 'SN') ? `${n} ${mod}` : n;
     }
 
     btn.addEventListener('click', async () => {

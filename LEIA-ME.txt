@@ -1,0 +1,9 @@
+Arquivos para SUBSTITUIR/ADICIONAR na pasta do projeto (comparado ao último zip que você enviou)
+-----------------------------------------------------------------------------------------------
+Substituir: index.html, style.css, script.js, clientes-ceos.js
+Adicionar (novos): ui-paineis.js, ibge-troca.js
+Se você já aplicou o zip "cadastro-enderecos-ibge-troca", basta trocar o script.js.
+
+SQL (Supabase > SQL Editor, uma vez só, nesta ordem):
+  sql/1_melhorias_dados.sql  (pule se já rodou)
+  sql/2_ibge_troca_base.sql
