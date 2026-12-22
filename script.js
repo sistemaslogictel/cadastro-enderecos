@@ -1857,7 +1857,7 @@ function abrirTrocaRoteiro() {
     const nSurveys = surveysMemoria.filter(sv => gruposSelecionados.has(chaveGrupo(sv.logradouro))).length;
 
     const overlay = document.createElement('div');
-    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px;';
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:10010;display:flex;align-items:center;justify-content:center;padding:16px;';
     overlay.innerHTML = `
         <div style="background:var(--bg-card,#fff);color:var(--text-primary);border-radius:12px;padding:16px;width:100%;max-width:560px;max-height:85vh;display:flex;flex-direction:column;gap:10px;box-shadow:var(--shadow-lg);">
             <strong>Alterar roteiro de ${gruposSelecionados.size} logradouro(s) (${nSurveys} survey(s))</strong>

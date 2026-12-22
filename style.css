@@ -1616,10 +1616,8 @@ tr.linha-ia .btn-ir {
 
 /* Coluna de ações — botões com espaço suficiente para os ícones */
 #surveysTable .acoes-cell {
-    display: flex;
-    gap: 6px;
-    justify-content: center;
-    align-items: center;
+    display: table-cell;   /* [CORREÇÃO v.29g] como flex, a célula saía da tabela: fundo da linha com falha e colunas desalinhadas */
+    text-align: center;
     white-space: nowrap;
     overflow: visible;
 }
@@ -2314,3 +2312,50 @@ body.janela-formulario #listPanel { display: block !important; }
 }
 .mv-reabrir-x { opacity: .8; padding: 0 4px; }
 .mv-reabrir-x:hover { opacity: 1; }
+
+/* [NOVO] v.29: painel 6 com um botão só + histórico de trocas */
+.ibge-modo { display: flex; flex-direction: column; gap: 6px; }
+.ibge-modo label { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1px solid var(--border-light); border-radius: var(--radius-md); background: var(--bg-card); cursor: pointer; }
+.ibge-modo label:has(input:checked) { border-color: var(--blue); }
+.ibge-modo input { margin-top: 3px; accent-color: var(--blue); }
+.ibge-modo span { display: flex; flex-direction: column; gap: 2px; font-size: 0.84rem; color: var(--text-primary); }
+.ibge-modo small { font-size: 0.75rem; color: var(--text-secondary); line-height: 1.35; }
+.ibge-historico { font-size: 0.78rem; color: var(--text-secondary); }
+.ibge-historico summary { cursor: pointer; font-weight: 600; color: var(--text-primary); }
+.ibge-historico ol { margin: 6px 0 0 18px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+#ibgePanel [hidden] { display: none !important; }
+
+/* ============================================
+   [CORREÇÃO v.29g] listas longas não espremem mais os outros blocos
+   Em áreas com rolagem própria (colunas da 2ª janela, gaveta 5-9, chat da IA, janela de UCs)
+   os blocos de dentro encolhiam quando a lista crescia: títulos cortados e botões
+   (ex.: Exportar) sumindo. Agora cada bloco mantém o próprio tamanho e a área rola.
+   ============================================ */
+.jf-col > *,
+.mv-gaveta-corpo > *,
+.ia-chat-body > *,
+.multiuc-body > *,
+.muc-edit-tabela > * { flex-shrink: 0; }
+
+/* Tabela de surveys salvos em espaço estreito (2ª janela, telas menores):
+   esconde Bairro e Município (já aparecem na linha do logradouro) em vez de cortar a tabela */
+.table-wrapper { container-type: inline-size; }
+@container (max-width: 760px) {
+    #surveysTable { min-width: 0; }
+    #surveysTable tr.grupo-filho > td:nth-child(4),
+    #surveysTable tr.grupo-filho > td:nth-child(5),
+    #surveysTable thead th:nth-child(4),
+    #surveysTable thead th:nth-child(5) { display: none; }
+    #surveysTable col:nth-child(4),
+    #surveysTable col:nth-child(5) { display: none; }
+    #surveysTable col:nth-child(1) { width: 34% !important; }
+    #surveysTable col:nth-child(2) { width: 9% !important; }
+    #surveysTable col:nth-child(3) { width: 21% !important; }
+    #surveysTable col:nth-child(6) { width: 16% !important; }
+    #surveysTable col:nth-child(7) { width: 20% !important; min-width: 118px; }
+}
+#surveysTable .acoes-cell button { margin: 0 2px; vertical-align: middle; }
+
+/* [CORREÇÃO v.29g] janelas de edição (UCs, informações, trocar roteiro) ficam por cima do chat da IA; avisos por cima de tudo */
+.multiuc-overlay, .info-modal { z-index: 10010; }
+.toast-container { z-index: 10020; }
