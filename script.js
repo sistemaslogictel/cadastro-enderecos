@@ -3726,6 +3726,21 @@ function perguntarPadraoManual() {
             <label>Zona <input type="text" id="iaPmZona" value="${escapeHtml(zonaSug)}" placeholder="Ex.: PR_FZR_FZAB_001"></label>
             <label>Pisos <input type="text" id="iaPmPisos" placeholder="opcional"></label>
         </div>
+        <!-- [NOVO] cada survey vira um prédio com várias UCs -->
+        <label class="ia-pm-on"><input type="checkbox" id="iaPmPredio"> <span>Cada survey é um <strong>prédio com várias UCs</strong> (descrever a infra)</span></label>
+        <div class="ia-pm-predio" id="iaPmPredioBox" hidden>
+            <div class="ia-pm-pcfg">
+                <label>Tipo de UC <select id="iaPmTipoUc"></select></label>
+                <label>Tipo de piso <select id="iaPmTipoPiso"></select></label>
+                <label>Destinação <select id="iaPmDest"></select></label>
+                <label>Ocupação <select id="iaPmOcup"></select></label>
+            </div>
+            <div class="ia-pm-andar ia-pm-cab"><span>Piso lógico</span><span>1º prédio: De</span><span>Até</span><span>Último: De</span><span>Até</span><span></span></div>
+            <div id="iaPmAndares"></div>
+            <button type="button" class="ia-btn ia-btn-secondary ia-pm-maisandar" id="iaPmMaisAndar">+ Andar</button>
+            <small class="ia-pm-dica">Os prédios do meio são deduzidos (ex.: 1º 101 a 104, último 801 a 804 em 8 prédios = 201 a 204, 301 a 304...). Último vazio = mesma numeração em todos.</small>
+            <div class="ia-pm-fotos" id="iaPmFotos"></div>
+        </div>
         <div class="ia-pm-modo" id="iaPmModoBox" hidden>
             <label><input type="radio" name="iaPmModo" value="juntos" checked> Mudam juntos (1º com 1º, 2º com 2º...)</label>
             <label><input type="radio" name="iaPmModo" value="combinar"> Todas as combinações, mudando primeiro o de <strong>baixo</strong> (Lote 1: Bloco A, B, C... depois Lote 2)</label>
@@ -3739,6 +3754,101 @@ function perguntarPadraoManual() {
     const $q = (sel) => div.querySelector(sel);
     // começa com o Nº do último survey como sugestão de fixo
     if (ult && ult.numero) $q('[data-pm-de="n"]').placeholder = 'De (ex.: ' + ult.numero + ')';
+
+    // ---------- [NOVO] prédio com várias UCs ----------
+    const ultPredio = [...surveysMemoria].reverse().find(x => x.multiUc && Array.isArray(x.multiUc.ucs) && x.multiUc.ucs.length);
+    const porNome = (a, b) => a[1].localeCompare(b[1], 'pt');
+    const opt = (lista) => lista.map(([v, n]) => `<option value="${escapeHtml(String(v))}">${escapeHtml(n)}</option>`).join('');
+    $q('#iaPmTipoUc').innerHTML =
+        `<optgroup label="Mais comuns">${opt(UC_COMPL_COMUNS_IDS.map(id => [id, _ucNomeTipo(id)]).sort(porNome))}</optgroup>` +
+        `<optgroup label="Outros">${opt(UC_COMPL_OUTROS_IDS.map(id => [id, _ucNomeTipo(id)]).sort(porNome))}</optgroup>`;
+    $q('#iaPmTipoPiso').innerHTML = opt(UC_PISO_IDS.map(id => [id, _ucNomeTipo(id)]));
+    $q('#iaPmDest').innerHTML = opt(UC_DESTINACOES);
+    $q('#iaPmOcup').innerHTML = opt(UC_OCUPACOES);
+    const u0 = ultPredio && ultPredio.multiUc.ucs[0];
+    $q('#iaPmTipoUc').value = String(u0 && !UC_COMPL_SEMARG_IDS.includes(Number(u0.idTipoComplemento)) ? u0.idTipoComplemento : 9);
+    if (!$q('#iaPmTipoUc').value) $q('#iaPmTipoUc').value = '9';
+    $q('#iaPmTipoPiso').value = String(u0 ? u0.idTipoPiso || 7 : 7);
+    if (!$q('#iaPmTipoPiso').value) $q('#iaPmTipoPiso').value = '7';
+    $q('#iaPmDest').value = u0 && u0.destinacao ? u0.destinacao : 'RESIDENCIA';
+    $q('#iaPmOcup').value = (ultPredio && ultPredio.multiUc.ocupacao) || 'EDIFICACAOCOMPLETA';
+    // fotos: as do último prédio cadastrado (ou do formulário), senão "Foto proibida"
+    const fotosForm = _multiUc && _multiUc.fotos && _multiUc.fotos.fachada && _multiUc.fotos.exterior ? _multiUc.fotos : null;
+    const fotosUlt = ultPredio && ultPredio.multiUc.fotos && ultPredio.multiUc.fotos.fachada && ultPredio.multiUc.fotos.exterior ? ultPredio.multiUc.fotos : null;
+    const fotosOrig = fotosForm || fotosUlt;
+    $q('#iaPmFotos').innerHTML = `<span>Fotos:</span>` +
+        (fotosOrig ? `<label><input type="radio" name="iaPmFoto" value="copiar" checked> as mesmas do ${fotosForm ? 'formulário' : 'último prédio'}</label>` : '') +
+        `<label><input type="radio" name="iaPmFoto" value="proibida"${fotosOrig ? '' : ' checked'}> Foto proibida</label>`;
+    const addAndar = () => {
+        const box = $q('#iaPmAndares');
+        const ant = [...box.querySelectorAll('.ia-pm-andar')].pop();
+        const piso = ant ? (parseInt(ant.querySelector('[data-a="piso"]').value, 10) || 0) + 1 : 1;
+        const d = document.createElement('div');
+        d.className = 'ia-pm-andar';
+        d.innerHTML = `<input type="number" data-a="piso" value="${piso}" step="1">
+            <input type="text" data-a="de" placeholder="${piso}01"><input type="text" data-a="ate" placeholder="${piso}04">
+            <input type="text" data-a="ude" placeholder="vazio = igual"><input type="text" data-a="uate" placeholder="">
+            <button type="button" class="ia-pm-x" title="Tirar este andar">×</button>`;
+        d.querySelector('.ia-pm-x').addEventListener('click', () => { d.remove(); atualizar(); });
+        box.appendChild(d);
+    };
+    addAndar(); addAndar();
+    $q('#iaPmMaisAndar').addEventListener('click', () => { addAndar(); atualizar(); });
+    $q('#iaPmPredio').addEventListener('change', () => { $q('#iaPmPredioBox').hidden = !$q('#iaPmPredio').checked; });
+
+    // Lê os andares e devolve gerar(i) = multiUc do prédio i (0..n-1)
+    const montarPredio = (n) => {
+        const idTipo = Number($q('#iaPmTipoUc').value), idPiso = Number($q('#iaPmTipoPiso').value);
+        const dest = $q('#iaPmDest').value;
+        const destNome = (UC_DESTINACOES.find(([v]) => v === dest) || [, dest])[1];
+        const andares = [];
+        for (const d of $q('#iaPmAndares').querySelectorAll('.ia-pm-andar')) {
+            const v = (a) => String(d.querySelector(`[data-a="${a}"]`).value || '').trim();
+            const piso = v('piso'), de = v('de'), ate = v('ate'), ude = v('ude'), uate = v('uate');
+            if (!de && !ate && !ude && !uate) continue;
+            const rot = `Piso ${piso || '?'}: `;
+            if (!/^-?\d+$/.test(piso)) return { erro: rot + 'informe o piso lógico (número).' };
+            if (!de) return { erro: rot + 'informe a primeira UC do 1º prédio.' };
+            const r1 = _listaSeq(de, ate || de);
+            if (r1.erro) return { erro: rot + r1.erro };
+            let passo = 0, a = _seqParse(de), b = _seqParse(ate || de);
+            if ((ude || uate) && n > 1) {
+                const c = _seqParse(ude || uate), e = _seqParse(uate || ude);
+                if (!a || !b || !c || !e || a.tipo !== c.tipo || a.prefixo !== c.prefixo || b.prefixo !== e.prefixo)
+                    return { erro: rot + `não dá para ir de "${de}" a "${ude || uate}" em sequência.` };
+                const p1 = (c.n - a.n) / (n - 1), p2 = (e.n - b.n) / (n - 1);
+                if (!Number.isInteger(p1) || p1 !== p2)
+                    return { erro: rot + `de ${de}–${ate || de} até ${ude}–${uate} não fecha em ${n} prédios (passo ${+p1.toFixed(2)}${p1 !== p2 ? ' e ' + +p2.toFixed(2) : ''}). Ajuste o último ou a quantidade de prédios.` };
+                passo = p1;
+            }
+            andares.push({ piso: String(parseInt(piso, 10)), a, b, de, ate: ate || de, passo });
+        }
+        if (!andares.length) return { erro: 'Prédio: preencha ao menos um andar (piso lógico e a primeira UC).' };
+        const gerar = (i) => {
+            const grupos = [], ucs = [], chaves = new Set();
+            for (const [g, an] of andares.entries()) {
+                const de = an.passo && an.a ? _seqFormat(an.a, an.a.n + an.passo * i) : an.de;
+                const ate = an.passo && an.b ? _seqFormat(an.b, an.b.n + an.passo * i) : an.ate;
+                const r = _listaSeq(de, ate);
+                if (r.erro) return { erro: `Prédio ${i + 1}, piso ${an.piso}: ${r.erro}` };
+                for (const c of r.valores) {
+                    const k = c + '|' + an.piso;
+                    if (chaves.has(k)) return { erro: `Prédio ${i + 1}: a UC ${c} aparece duas vezes no piso ${an.piso}.` };
+                    chaves.add(k);
+                    ucs.push({ destinacao: dest, idTipoComplemento: idTipo, tipoComplemento: _ucNomeTipo(idTipo), complemento: c,
+                        idTipoPiso: idPiso, tipoPiso: _ucNomeTipo(idPiso), pisoLogico: an.piso, pisoReal: an.piso, gid: g + 1 });
+                }
+                grupos.push({ gid: g + 1, qtd: r.valores.length,
+                    descricao: `${_ucNomeTipo(idTipo)} ${r.valores.length > 1 ? r.valores[0] + ' a ' + r.valores[r.valores.length - 1] : r.valores[0]} • ${_ucNomeTipo(idPiso)} ${an.piso} • ${destNome}` });
+            }
+            if (ucs.length > 2000) return { erro: `Prédio ${i + 1}: passa de 2000 UCs.` };
+            return { ucs, grupos };
+        };
+        // valida todos os prédios antes
+        for (let i = 0; i < n; i++) { const t = gerar(i); if (t.erro) return t; }
+        const resumo = (i) => { const t = gerar(i); return `${t.ucs.length} UCs (${t.grupos.map(g => g.descricao.split(' • ')[0].replace(_ucNomeTipo(idTipo) + ' ', '')).join(', ')})`; };
+        return { gerar, resumo };
+    };
 
     const montar = () => {
         const campos = [];
@@ -3774,7 +3884,12 @@ function perguntarPadraoManual() {
             });
         }
         if (combos.length > 2000) return { erro: `Isso dá ${combos.length} surveys; o máximo é 2000.` };
-        return { campos, combos };
+        let predio = null;
+        if ($q('#iaPmPredio').checked) {
+            predio = montarPredio(combos.length);
+            if (predio.erro) return { erro: predio.erro };
+        }
+        return { campos, combos, predio };
     };
     const descrever = (campos, vals) => campos.map((c, i) => c.k === 'n' ? 'Nº ' + vals[i] : `${c.tipo} ${vals[i]}`).join(' • ');
     const atualizar = () => {
@@ -3784,7 +3899,9 @@ function perguntarPadraoManual() {
         if (r.erro) { info.textContent = r.erro; info.classList.add('erro'); return null; }
         info.classList.remove('erro');
         const n = r.combos.length;
-        info.textContent = `Vai criar ${n} survey(s): ${descrever(r.campos, r.combos[0])}` + (n > 1 ? `  …  ${descrever(r.campos, r.combos[n - 1])}` : '');
+        info.textContent = r.predio
+            ? `Vai criar ${n} prédio(s): ${descrever(r.campos, r.combos[0])} = ${r.predio.resumo(0)}` + (n > 1 ? `  …  ${descrever(r.campos, r.combos[n - 1])} = ${r.predio.resumo(n - 1)}` : '')
+            : `Vai criar ${n} survey(s): ${descrever(r.campos, r.combos[0])}` + (n > 1 ? `  …  ${descrever(r.campos, r.combos[n - 1])}` : '');
         const pos = _posicoesNasLinhas(_iaSetor.linhas, n);
         _iaPreview = L.layerGroup(pos.map(p => L.circleMarker([p.lat, p.lng], { radius: 4, color: '#fff', weight: 1, fillColor: p.cor, fillOpacity: 1, interactive: false }))).addTo(map);
         return { ...r, pos };
@@ -3807,6 +3924,19 @@ function perguntarPadraoManual() {
                 const comps = [];
                 let numero = 'SN';
                 r.campos.forEach((c, j) => { if (c.k === 'n') numero = vals[j] || 'SN'; else comps.push({ tipo: c.tipo, valor: vals[j] }); });
+                let multiUc = null;
+                if (r.predio) {
+                    const t = r.predio.gerar(i);
+                    const proibida = !fotosOrig || (div.querySelector('input[name="iaPmFoto"]:checked') || {}).value !== 'copiar';
+                    const fp = proibida ? _ucBlobDeBase64(FOTO_PROIBIDA_B64, 'image/jpeg') : null;
+                    multiUc = {
+                        tipo: (ultPredio && ultPredio.multiUc.tipo) || 'E',
+                        ocupacao: $q('#iaPmOcup').value || 'EDIFICACAOCOMPLETA',
+                        grupos: t.grupos, ucs: t.ucs,
+                        fotos: proibida ? { exterior: fp, fachada: fp, interior: null }
+                                        : { exterior: fotosOrig.exterior, fachada: fotosOrig.fachada, interior: fotosOrig.interior || null }
+                    };
+                }
                 surveysMemoria.push({
                     _id: 'ia_' + (++_surveyIdSeq),
                     _ia: true,
@@ -3821,7 +3951,8 @@ function perguntarPadraoManual() {
                     complementos: comps,
                     latitude: +r.pos[i].lat.toFixed(8),
                     longitude: +r.pos[i].lng.toFixed(8),
-                    created_at: new Date(base + i).toISOString()
+                    created_at: new Date(base + i).toISOString(),
+                    ...(multiUc ? { multiUc } : {})
                 });
             });
             div.remove();
