@@ -3731,11 +3731,10 @@ function perguntarPadraoManual() {
         <div class="ia-pm-predio" id="iaPmPredioBox" hidden>
             <div class="ia-pm-pcfg">
                 <label>Tipo de UC <select id="iaPmTipoUc"></select></label>
-                <label>Tipo de piso <select id="iaPmTipoPiso"></select></label>
                 <label>Destinação <select id="iaPmDest"></select></label>
                 <label>Ocupação <select id="iaPmOcup"></select></label>
             </div>
-            <div class="ia-pm-andar ia-pm-cab"><span>Piso lógico</span><span>1º prédio: De</span><span>Até</span><span>Último: De</span><span>Até</span><span></span></div>
+            <div class="ia-pm-andar ia-pm-cab"><span>Tipo de piso</span><span>Piso lógico</span><span>1º prédio: De</span><span>Até</span><span>Último: De</span><span>Até</span><span></span></div>
             <div id="iaPmAndares"></div>
             <button type="button" class="ia-btn ia-btn-secondary ia-pm-maisandar" id="iaPmMaisAndar">+ Andar</button>
             <small class="ia-pm-dica">Os prédios do meio são deduzidos (ex.: 1º 101 a 104, último 801 a 804 em 8 prédios = 201 a 204, 301 a 304...). Último vazio = mesma numeração em todos.</small>
@@ -3762,14 +3761,12 @@ function perguntarPadraoManual() {
     $q('#iaPmTipoUc').innerHTML =
         `<optgroup label="Mais comuns">${opt(UC_COMPL_COMUNS_IDS.map(id => [id, _ucNomeTipo(id)]).sort(porNome))}</optgroup>` +
         `<optgroup label="Outros">${opt(UC_COMPL_OUTROS_IDS.map(id => [id, _ucNomeTipo(id)]).sort(porNome))}</optgroup>`;
-    $q('#iaPmTipoPiso').innerHTML = opt(UC_PISO_IDS.map(id => [id, _ucNomeTipo(id)]));
+    const opcoesPiso = opt(UC_PISO_IDS.map(id => [id, _ucNomeTipo(id)]).sort(porNome));
     $q('#iaPmDest').innerHTML = opt(UC_DESTINACOES);
     $q('#iaPmOcup').innerHTML = opt(UC_OCUPACOES);
     const u0 = ultPredio && ultPredio.multiUc.ucs[0];
     $q('#iaPmTipoUc').value = String(u0 && !UC_COMPL_SEMARG_IDS.includes(Number(u0.idTipoComplemento)) ? u0.idTipoComplemento : 9);
     if (!$q('#iaPmTipoUc').value) $q('#iaPmTipoUc').value = '9';
-    $q('#iaPmTipoPiso').value = String(u0 ? u0.idTipoPiso || 7 : 7);
-    if (!$q('#iaPmTipoPiso').value) $q('#iaPmTipoPiso').value = '7';
     $q('#iaPmDest').value = u0 && u0.destinacao ? u0.destinacao : 'RESIDENCIA';
     $q('#iaPmOcup').value = (ultPredio && ultPredio.multiUc.ocupacao) || 'EDIFICACAOCOMPLETA';
     // fotos: as do último prédio cadastrado (ou do formulário), senão "Foto proibida"
@@ -3785,10 +3782,16 @@ function perguntarPadraoManual() {
         const piso = ant ? (parseInt(ant.querySelector('[data-a="piso"]').value, 10) || 0) + 1 : 1;
         const d = document.createElement('div');
         d.className = 'ia-pm-andar';
-        d.innerHTML = `<input type="number" data-a="piso" value="${piso}" step="1">
+        d.innerHTML = `<select data-a="tpiso">${opcoesPiso}</select><input type="number" data-a="piso" value="${piso}" step="1">
             <input type="text" data-a="de" placeholder="${piso}01"><input type="text" data-a="ate" placeholder="${piso}04">
             <input type="text" data-a="ude" placeholder="vazio = igual"><input type="text" data-a="uate" placeholder="">
             <button type="button" class="ia-pm-x" title="Tirar este andar">×</button>`;
+        // piso 0 sugere Térreo; os outros, o tipo do andar anterior (ou Andar)
+        const tAnt = ant && ant.querySelector('[data-a="tpiso"]').value;
+        d.querySelector('[data-a="tpiso"]').value = piso === 0 ? '107' : (tAnt && tAnt !== '107' ? tAnt : '7');
+        d.querySelector('[data-a="piso"]').addEventListener('change', (ev) => {
+            if (ev.target.value === '0') d.querySelector('[data-a="tpiso"]').value = '107';
+        });
         d.querySelector('.ia-pm-x').addEventListener('click', () => { d.remove(); atualizar(); });
         box.appendChild(d);
     };
@@ -3798,7 +3801,7 @@ function perguntarPadraoManual() {
 
     // Lê os andares e devolve gerar(i) = multiUc do prédio i (0..n-1)
     const montarPredio = (n) => {
-        const idTipo = Number($q('#iaPmTipoUc').value), idPiso = Number($q('#iaPmTipoPiso').value);
+        const idTipo = Number($q('#iaPmTipoUc').value);
         const dest = $q('#iaPmDest').value;
         const destNome = (UC_DESTINACOES.find(([v]) => v === dest) || [, dest])[1];
         const andares = [];
@@ -3821,7 +3824,7 @@ function perguntarPadraoManual() {
                     return { erro: rot + `de ${de}–${ate || de} até ${ude}–${uate} não fecha em ${n} prédios (passo ${+p1.toFixed(2)}${p1 !== p2 ? ' e ' + +p2.toFixed(2) : ''}). Ajuste o último ou a quantidade de prédios.` };
                 passo = p1;
             }
-            andares.push({ piso: String(parseInt(piso, 10)), a, b, de, ate: ate || de, passo });
+            andares.push({ piso: String(parseInt(piso, 10)), idPiso: Number(v('tpiso')) || 7, a, b, de, ate: ate || de, passo });
         }
         if (!andares.length) return { erro: 'Prédio: preencha ao menos um andar (piso lógico e a primeira UC).' };
         const gerar = (i) => {
@@ -3836,10 +3839,10 @@ function perguntarPadraoManual() {
                     if (chaves.has(k)) return { erro: `Prédio ${i + 1}: a UC ${c} aparece duas vezes no piso ${an.piso}.` };
                     chaves.add(k);
                     ucs.push({ destinacao: dest, idTipoComplemento: idTipo, tipoComplemento: _ucNomeTipo(idTipo), complemento: c,
-                        idTipoPiso: idPiso, tipoPiso: _ucNomeTipo(idPiso), pisoLogico: an.piso, pisoReal: an.piso, gid: g + 1 });
+                        idTipoPiso: an.idPiso, tipoPiso: _ucNomeTipo(an.idPiso), pisoLogico: an.piso, pisoReal: an.piso, gid: g + 1 });
                 }
                 grupos.push({ gid: g + 1, qtd: r.valores.length,
-                    descricao: `${_ucNomeTipo(idTipo)} ${r.valores.length > 1 ? r.valores[0] + ' a ' + r.valores[r.valores.length - 1] : r.valores[0]} • ${_ucNomeTipo(idPiso)} ${an.piso} • ${destNome}` });
+                    descricao: `${_ucNomeTipo(idTipo)} ${r.valores.length > 1 ? r.valores[0] + ' a ' + r.valores[r.valores.length - 1] : r.valores[0]} • ${_ucNomeTipo(an.idPiso)} ${an.piso} • ${destNome}` });
             }
             if (ucs.length > 2000) return { erro: `Prédio ${i + 1}: passa de 2000 UCs.` };
             return { ucs, grupos };
@@ -3918,7 +3921,7 @@ function perguntarPadraoManual() {
     $q('#iaPmCriar').addEventListener('click', () => {
         const r = atualizar();
         if (!r) { showToast('Confira o padrão', $q('#iaPmInfo').textContent, 'warning', 6000); return; }
-        const criar = (zona) => {
+        const criar = (zona, posicoes) => {
             const base = Date.now();
             r.combos.forEach((vals, i) => {
                 const comps = [];
@@ -3940,7 +3943,7 @@ function perguntarPadraoManual() {
                 surveysMemoria.push({
                     _id: 'ia_' + (++_surveyIdSeq),
                     _ia: true,
-                    _cor: r.pos[i].cor,
+                    _cor: posicoes[i].cor,
                     logradouro: { ...logr },
                     numero,
                     pisos: ($q('#iaPmPisos').value || '').trim() || null,
@@ -3949,8 +3952,8 @@ function perguntarPadraoManual() {
                     imovel: null,
                     tipoImovel: null,
                     complementos: comps,
-                    latitude: +r.pos[i].lat.toFixed(8),
-                    longitude: +r.pos[i].lng.toFixed(8),
+                    latitude: +posicoes[i].lat.toFixed(8),
+                    longitude: +posicoes[i].lng.toFixed(8),
                     created_at: new Date(base + i).toISOString(),
                     ...(multiUc ? { multiUc } : {})
                 });
@@ -3964,9 +3967,44 @@ function perguntarPadraoManual() {
                 (r.combos.length > 1 ? ` até ${escapeHtml(descrever(r.campos, r.combos[r.combos.length - 1]))}` : '') + '.');
             _iaCorte = surveysMemoria.length; _iaJaDisparou = false; _iaMeta = 0;
         };
+        // [NOVO] antes de criar: mostra os surveys na reta para arrastar; só cria depois de confirmar
+        const posicionar = (zona) => {
+            limparPreviewLinhas();
+            const travar = (sim) => {
+                div.querySelectorAll('input, select, button').forEach(el => { el.disabled = sim; });
+                div.classList.toggle('ia-pm-travado', sim);
+            };
+            travar(true);
+            const marc = r.pos.map((p, i) => L.marker([p.lat, p.lng], {
+                draggable: true, autoPan: true,
+                icon: L.divIcon({ className: 'ia-pm-pino', html: `<span style="background:${p.cor}">${i + 1}</span>`, iconSize: [22, 22], iconAnchor: [11, 11] })
+            }).bindTooltip(escapeHtml(descrever(r.campos, r.combos[i])), { direction: 'top', offset: [0, -10] }));
+            const camada = L.layerGroup(marc).addTo(map);
+            const msg = iaMensagemInterativa(`
+                📍 Estes são os <strong>${r.combos.length} survey(s)</strong> na reta. Se quiser outra posição, <strong>arraste o ponto</strong> no mapa (o número é a ordem). Depois confirme.
+                <div class="ia-msg-actions" style="margin-top:8px;">
+                    <button class="ia-btn ia-btn-success" data-pm="ok" type="button">Confirmar criação</button>
+                    <button class="ia-btn ia-btn-secondary" data-pm="voltar" type="button">Voltar ao padrão</button>
+                    <button class="ia-btn ia-btn-secondary" data-pm="cancelar" type="button">Cancelar</button>
+                </div>`);
+            const fechar = () => { map.removeLayer(camada); msg.remove(); };
+            msg.querySelector('[data-pm="ok"]').addEventListener('click', () => {
+                const posicoes = marc.map((m, i) => { const ll = m.getLatLng(); return { lat: ll.lat, lng: ll.lng, cor: r.pos[i].cor }; });
+                fechar(); criar(zona, posicoes);
+            });
+            msg.querySelector('[data-pm="voltar"]').addEventListener('click', () => {
+                fechar(); travar(false); atualizar();
+                div.scrollIntoView({ block: 'nearest' });
+            });
+            msg.querySelector('[data-pm="cancelar"]').addEventListener('click', () => {
+                fechar(); div.remove(); limparSetorIA(); _iaJaDisparou = false;
+                escreverMensagemUser('Cancelar');
+                escreverMensagemIA('Tudo bem! Não criei nada.', 300);
+            });
+        };
         const zona = ($q('#iaPmZona').value || '').trim().toUpperCase();
-        if (zona) criar(zona);
-        else pedirZonaIA(`Qual a <strong>zona</strong> dos <strong>${r.combos.length} survey(s)</strong>?`, (z) => criar(z), () => escreverMensagemIA('Tudo bem! Ajuste e clique em Criar quando quiser.', 300));
+        if (zona) posicionar(zona);
+        else pedirZonaIA(`Qual a <strong>zona</strong> dos <strong>${r.combos.length} survey(s)</strong>?`, (z) => posicionar(z), () => escreverMensagemIA('Tudo bem! Ajuste e clique em Criar quando quiser.', 300));
     });
 }
 

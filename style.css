@@ -2379,10 +2379,13 @@ body.janela-formulario #listPanel { display: block !important; }
 .ia-pm-pcfg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .ia-pm-pcfg label { display: flex; flex-direction: column; gap: 2px; color: var(--text-secondary); font-size: 0.72rem; }
 .ia-pm-predio input:not([type=radio]), .ia-pm-predio select { padding: 5px 6px; font-size: 0.78rem; min-width: 0; width: 100%; box-sizing: border-box; }
-.ia-pm-andar { display: grid; grid-template-columns: 56px 1fr 1fr 1fr 1fr 24px; gap: 4px; align-items: center; }
+.ia-pm-andar { display: grid; grid-template-columns: 1.3fr 48px 1fr 1fr 1fr 1fr 22px; gap: 4px; align-items: center; }
 .ia-pm-andar.ia-pm-cab { font-size: 0.68rem; margin-top: 4px; }
 .ia-pm-x { border: none; background: none; color: #dc2626; font-size: 1rem; cursor: pointer; padding: 0; }
 .ia-pm-maisandar { align-self: flex-start; padding: 4px 10px !important; font-size: 0.75rem !important; }
 .ia-pm-dica { color: var(--text-tertiary); font-size: 0.7rem; }
 .ia-pm-fotos { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: 0.75rem; color: var(--text-secondary); }
 .ia-pm-fotos label { display: flex; gap: 4px; align-items: center; }
+.ia-pm-travado { opacity: .6; }
+.ia-pm-pino { background: none; border: none; }
+.ia-pm-pino span { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; color: #fff; font: 700 10px/1 sans-serif; box-shadow: 0 1px 4px rgba(0,0,0,.4); cursor: grab; }
