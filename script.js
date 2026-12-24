@@ -1962,6 +1962,7 @@ function renderizarSurveys() {
 
     if (surveysMemoria.length === 0) {
         panel.style.display = 'none';
+        renderizarMarcadoresSurveys();   // [CORREÇÃO] lista vazia: tira do mapa as casinhas que sobraram (remoção do último, Ctrl+Z)
         ibgeAtualizarOcultas();   // lista vazia: as casinhas do IBGE voltam a aparecer
         return;
     }
@@ -3631,7 +3632,210 @@ function iniciarDesenhoLinhas() {
         wrapper.remove();
         escreverMensagemUser(`${linhas.length} linha(s) marcada(s)`);
         _iaSetor = { linhas: linhas.map(l => l.map(p => [p[0], p[1]])), layer: grupo };
-        detectarPadroes(false);
+        // [NOVO v.29h] padrão pelos últimos surveys OU explicado aqui ("de ... até ...")
+        const base = _iaMesmoTipo(surveysMemoria || []);
+        if (base.length < 5) { perguntarPadraoManual(); return; }
+        const esc = iaMensagemInterativa(`
+            Como defino o que vai em cada survey?
+            <div class="ia-msg-actions" style="margin-top:8px;">
+                <button class="ia-btn ia-btn-success" data-acao="auto" type="button">Seguir o padrão dos últimos surveys</button>
+                <button class="ia-btn ia-btn-secondary" data-acao="manual" type="button">Explicar o padrão aqui</button>
+            </div>`);
+        esc.querySelector('[data-acao="auto"]').addEventListener('click', () => { esc.remove(); escreverMensagemUser('Seguir o padrão dos últimos surveys'); detectarPadroes(false); });
+        esc.querySelector('[data-acao="manual"]').addEventListener('click', () => { esc.remove(); escreverMensagemUser('Explicar o padrão aqui'); perguntarPadraoManual(); });
+    });
+}
+
+// ============================================
+// [NOVO v.29h] IA — PADRÃO EXPLICADO NO CHAT (sem precisar de 5 surveys)
+// Para Nº e cada complemento: "De" e "Até" (Até vazio = valor fixo em todos).
+// Aceita números (1 a 10, 01 a 15, Apto 101 a Apto 108) e letras (A a Z).
+// Vários campos variando: "juntos" (1º com 1º, 2º com 2º...) ou "combinar" (todas as combinações).
+// Os surveys são espalhados de ponta a ponta das linhas marcadas.
+// ============================================
+function _listaSeq(de, ate) {
+    de = String(de == null ? '' : de).trim(); ate = String(ate == null ? '' : ate).trim();
+    if (!ate || ate === de) return { valores: [de], varia: false };
+    const a = _seqParse(de), b = _seqParse(ate);
+    if (!a || !b || a.tipo !== b.tipo || a.prefixo !== b.prefixo) return { erro: `"${de}" até "${ate}" não forma uma sequência (use números ou letras do mesmo tipo).` };
+    const passo = b.n >= a.n ? 1 : -1;
+    const total = Math.abs(b.n - a.n) + 1;
+    if (total > 2000) return { erro: `"${de}" até "${ate}" passa de 2000 valores.` };
+    const fmt = { ...a, zeros: Math.max(a.zeros || 0, 0) };
+    const valores = [];
+    for (let k = 0; k < total; k++) valores.push(_seqFormat(fmt, a.n + passo * k));
+    return { valores, varia: true };
+}
+function _posicoesNasLinhas(linhas, n) {
+    const lat0 = linhas[0][0][0], lng0 = linhas[0][0][1];
+    const mx = 111320 * Math.cos(lat0 * Math.PI / 180), my = 110540;
+    const segs = linhas.map(([A, B], i) => {
+        const a = { x: (A[1] - lng0) * mx, y: (A[0] - lat0) * my }, b = { x: (B[1] - lng0) * mx, y: (B[0] - lat0) * my };
+        return { a, b, comp: Math.hypot(b.x - a.x, b.y - a.y), cor: corLinha(i) };
+    });
+    // quantos em cada linha: proporcional ao comprimento (ao menos 1 por linha quando dá)
+    const total = segs.reduce((t, s) => t + s.comp, 0) || 1;
+    const qtd = segs.map(s => Math.floor(n * s.comp / total));
+    if (n >= segs.length) qtd.forEach((q, i) => { if (q < 1) qtd[i] = 1; });
+    let falta = n - qtd.reduce((t, q) => t + q, 0);
+    const ordem = segs.map((s, i) => i).sort((i, j) => segs[j].comp - segs[i].comp);
+    for (let k = 0; falta !== 0 && k < 100000; k++) {
+        const i = ordem[k % ordem.length];
+        if (falta > 0) { qtd[i]++; falta--; } else if (qtd[i] > (n >= segs.length ? 1 : 0)) { qtd[i]--; falta++; }
+    }
+    const pos = [];
+    segs.forEach((s, i) => {
+        const q = qtd[i];
+        for (let k = 0; k < q; k++) {
+            const t = q === 1 ? 0 : k / (q - 1);
+            const x = s.a.x + (s.b.x - s.a.x) * t, y = s.a.y + (s.b.y - s.a.y) * t;
+            pos.push({ lat: lat0 + y / my, lng: lng0 + x / mx, cor: s.cor, linha: i });
+        }
+    });
+    return pos;
+}
+function perguntarPadraoManual() {
+    if (!_iaSetor || !_iaSetor.linhas || !_iaSetor.linhas.length) return;
+    const ult = surveysMemoria[surveysMemoria.length - 1];
+    const logr = enderecoBaseSelecionado || (ult && ult.logradouro) || null;
+    if (!logr) {
+        escreverMensagemIA('Antes, escolha o <strong>logradouro do roteiro</strong> nos passos 1 e 2. Depois desenhe as linhas de novo.');
+        limparSetorIA(); _iaJaDisparou = false;
+        return;
+    }
+    const opcoesTipo = (document.getElementById('comp1Tipo') || {}).innerHTML || '<option value="">Selecione</option>';
+    const zonaSug = ((document.getElementById('zonaInput') || {}).value || (ult && ult.zona) || '').trim().toUpperCase();
+    const linha = (rotulo, chave, comTipo) => `
+        <div class="ia-pm-linha">
+            <span class="ia-pm-rot">${rotulo}</span>
+            ${comTipo ? `<select data-pm-tipo="${chave}">${opcoesTipo}</select>` : '<span></span>'}
+            <input type="text" data-pm-de="${chave}" placeholder="De">
+            <input type="text" data-pm-ate="${chave}" placeholder="Até (vazio = fixo)">
+        </div>`;
+    const div = iaMensagemInterativa(`
+        <div class="ia-card-title">✍️ Padrão dos surveys</div>
+        <small>Logradouro: <strong>${escapeHtml([logr.tipo, logr.rua].filter(Boolean).join(' '))}</strong>. Preencha <strong>De</strong> e <strong>Até</strong> no que muda; deixe <strong>Até</strong> vazio no que é igual em todos. Aceita números (1, 01, 101) e letras (A até Z).</small>
+        <div class="ia-pm">
+            <div class="ia-pm-linha ia-pm-cab"><span></span><span>Tipo</span><span>De</span><span>Até</span></div>
+            ${linha('Nº', 'n', false)}
+            ${linha('Compl. 1', 'c1', true)}
+            ${linha('Compl. 2', 'c2', true)}
+            ${linha('Compl. 3', 'c3', true)}
+        </div>
+        <div class="ia-pm-extra">
+            <label>Zona <input type="text" id="iaPmZona" value="${escapeHtml(zonaSug)}" placeholder="Ex.: PR_FZR_FZAB_001"></label>
+            <label>Pisos <input type="text" id="iaPmPisos" placeholder="opcional"></label>
+        </div>
+        <div class="ia-pm-modo" id="iaPmModoBox" hidden>
+            <label><input type="radio" name="iaPmModo" value="juntos" checked> Mudam juntos (1º com 1º, 2º com 2º...)</label>
+            <label><input type="radio" name="iaPmModo" value="combinar"> Todas as combinações, mudando primeiro o de <strong>baixo</strong> (Lote 1: Bloco A, B, C... depois Lote 2)</label>
+            <label><input type="radio" name="iaPmModo" value="combinar_inv"> Todas as combinações, mudando primeiro o de <strong>cima</strong> (Bloco A: Lote 1, 2, 3... depois Bloco B)</label>
+        </div>
+        <small id="iaPmInfo" class="ia-pm-info"></small>
+        <div class="ia-msg-actions" style="margin-top:8px;">
+            <button class="ia-btn ia-btn-success" id="iaPmCriar" type="button">Criar</button>
+            <button class="ia-btn ia-btn-secondary" id="iaPmCancelar" type="button">Cancelar</button>
+        </div>`);
+    const $q = (sel) => div.querySelector(sel);
+    // começa com o Nº do último survey como sugestão de fixo
+    if (ult && ult.numero) $q('[data-pm-de="n"]').placeholder = 'De (ex.: ' + ult.numero + ')';
+
+    const montar = () => {
+        const campos = [];
+        for (const k of ['n', 'c1', 'c2', 'c3']) {
+            const de = $q(`[data-pm-de="${k}"]`).value, ate = $q(`[data-pm-ate="${k}"]`).value;
+            const tipo = k === 'n' ? null : $q(`[data-pm-tipo="${k}"]`).value;
+            if (k !== 'n' && !String(de).trim() && !String(ate).trim()) continue;
+            if (k === 'n' && !String(de).trim() && !String(ate).trim()) { campos.push({ k, tipo, valores: ['SN'], varia: false }); continue; }
+            const r = _listaSeq(de, ate);
+            if (r.erro) return { erro: (k === 'n' ? 'Nº: ' : 'Complemento ' + k.slice(1) + ': ') + r.erro };
+            if (k !== 'n' && !tipo) return { erro: `Escolha o tipo do complemento ${k.slice(1)}.` };
+            campos.push({ k, tipo, valores: r.valores, varia: r.varia });
+        }
+        const variam = campos.filter(c => c.varia);
+        const tamanhos = [...new Set(variam.map(c => c.valores.length))];
+        $q('#iaPmModoBox').hidden = variam.length < 2;
+        const modo = (div.querySelector('input[name="iaPmModo"]:checked') || {}).value || 'juntos';
+        let combos = [];
+        if (!variam.length) return { erro: 'Coloque um "Até" em pelo menos um campo (o que muda de um survey para o outro).' };
+        if (modo === 'juntos' || variam.length < 2) {
+            if (tamanhos.length > 1) return { erro: `Os campos que mudam têm quantidades diferentes (${variam.map(c => c.valores.length).join(' e ')}). Ajuste os intervalos ou escolha "Todas as combinações".` };
+            const n = tamanhos[0];
+            for (let i = 0; i < n; i++) combos.push(campos.map(c => c.varia ? c.valores[i] : c.valores[0]));
+        } else {
+            // combinações: "combinar" = o campo de baixo muda mais rápido; "combinar_inv" = o de cima muda mais rápido
+            const ordem = campos.map((c, i) => i);
+            if (modo === 'combinar_inv') ordem.reverse();
+            combos = [new Array(campos.length)];
+            ordem.forEach(i => {
+                const nov = [];
+                combos.forEach(base => campos[i].valores.forEach(v => { const x = base.slice(); x[i] = v; nov.push(x); }));
+                combos = nov;
+            });
+        }
+        if (combos.length > 2000) return { erro: `Isso dá ${combos.length} surveys; o máximo é 2000.` };
+        return { campos, combos };
+    };
+    const descrever = (campos, vals) => campos.map((c, i) => c.k === 'n' ? 'Nº ' + vals[i] : `${c.tipo} ${vals[i]}`).join(' • ');
+    const atualizar = () => {
+        const r = montar();
+        const info = $q('#iaPmInfo');
+        limparPreviewLinhas();
+        if (r.erro) { info.textContent = r.erro; info.classList.add('erro'); return null; }
+        info.classList.remove('erro');
+        const n = r.combos.length;
+        info.textContent = `Vai criar ${n} survey(s): ${descrever(r.campos, r.combos[0])}` + (n > 1 ? `  …  ${descrever(r.campos, r.combos[n - 1])}` : '');
+        const pos = _posicoesNasLinhas(_iaSetor.linhas, n);
+        _iaPreview = L.layerGroup(pos.map(p => L.circleMarker([p.lat, p.lng], { radius: 4, color: '#fff', weight: 1, fillColor: p.cor, fillOpacity: 1, interactive: false }))).addTo(map);
+        return { ...r, pos };
+    };
+    div.addEventListener('input', atualizar);
+    div.addEventListener('change', atualizar);
+    atualizar();
+
+    $q('#iaPmCancelar').addEventListener('click', () => {
+        div.remove(); limparSetorIA(); _iaJaDisparou = false;
+        escreverMensagemUser('Cancelar');
+        escreverMensagemIA('Tudo bem! Não criei nada.', 300);
+    });
+    $q('#iaPmCriar').addEventListener('click', () => {
+        const r = atualizar();
+        if (!r) { showToast('Confira o padrão', $q('#iaPmInfo').textContent, 'warning', 6000); return; }
+        const criar = (zona) => {
+            const base = Date.now();
+            r.combos.forEach((vals, i) => {
+                const comps = [];
+                let numero = 'SN';
+                r.campos.forEach((c, j) => { if (c.k === 'n') numero = vals[j] || 'SN'; else comps.push({ tipo: c.tipo, valor: vals[j] }); });
+                surveysMemoria.push({
+                    _id: 'ia_' + (++_surveyIdSeq),
+                    _ia: true,
+                    _cor: r.pos[i].cor,
+                    logradouro: { ...logr },
+                    numero,
+                    pisos: ($q('#iaPmPisos').value || '').trim() || null,
+                    zona: zona || null,
+                    observacoes: null,
+                    imovel: null,
+                    tipoImovel: null,
+                    complementos: comps,
+                    latitude: +r.pos[i].lat.toFixed(8),
+                    longitude: +r.pos[i].lng.toFixed(8),
+                    created_at: new Date(base + i).toISOString()
+                });
+            });
+            div.remove();
+            limparSetorIA();
+            renderizarSurveys();
+            expandirCard('listPanel');
+            escreverMensagemUser(`Criar ${r.combos.length} survey(s)`);
+            escreverMensagemIA(`✅ Pronto! Criei <strong>${r.combos.length} survey(s)</strong>: ${escapeHtml(descrever(r.campos, r.combos[0]))}` +
+                (r.combos.length > 1 ? ` até ${escapeHtml(descrever(r.campos, r.combos[r.combos.length - 1]))}` : '') + '.');
+            _iaCorte = surveysMemoria.length; _iaJaDisparou = false; _iaMeta = 0;
+        };
+        const zona = ($q('#iaPmZona').value || '').trim().toUpperCase();
+        if (zona) criar(zona);
+        else pedirZonaIA(`Qual a <strong>zona</strong> dos <strong>${r.combos.length} survey(s)</strong>?`, (z) => criar(z), () => escreverMensagemIA('Tudo bem! Ajuste e clique em Criar quando quiser.', 300));
     });
 }
 
@@ -4067,11 +4271,12 @@ function perguntarTipoIncremento() {
                     escreverMensagemIA('Esse complemento está vazio no último survey. Escolha outro.');
                     return;
                 }
-                const n = parseInt(String(comp.valor).replace(/\D/g, ''), 10);
+                const sp = _seqParse(comp.valor);   // [ALTERADO] número ou letra
                 iaPendencia.tipo = 'complemento';
                 iaPendencia.campo = 'complemento_' + idx;
                 iaPendencia.compIndex = idx;
-                iaPendencia.ultimoValor = isNaN(n) ? 0 : n;
+                iaPendencia.seq = sp;
+                iaPendencia.ultimoValor = sp ? sp.n : 0;
                 iaPendencia.delta = 1;
                 iaPendencia.descricao = (comp.tipo || 'complemento').toLowerCase();
             }
@@ -4211,6 +4416,27 @@ function perguntarQuantidadeLinha() {
 // sempre do mesmo tanto, o próximo continua a conta. Pisos, tipos e "quantos por andar" ficam iguais
 // ao último prédio. Zeros à esquerda são mantidos ("01" → "06").
 // ============================================
+// [NOVO v.29h] Valor de sequência: número (com prefixo e zeros: "01", "Apto 101") ou letra ("A".."Z", "AA"...).
+function _letrasParaNum(t) { let n = 0; for (const ch of t.toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64); return n; }
+function _numParaLetras(n) { let t = ''; while (n > 0) { const r = (n - 1) % 26; t = String.fromCharCode(65 + r) + t; n = Math.floor((n - 1) / 26); } return t || 'A'; }
+function _seqParse(v) {
+    const t = String(v == null ? '' : v).trim();
+    if (!t) return null;
+    let m = t.match(/^(.*?)(\d+)$/);
+    if (m) return { tipo: 'num', prefixo: m[1], n: parseInt(m[2], 10), zeros: m[2].length };
+    m = t.match(/^([A-Za-z]{1,2})$/) || t.match(/^(.*[\s\-_.])([A-Za-z])$/);
+    if (m) {
+        const letras = m.length === 2 ? m[1] : m[2];
+        const prefixo = m.length === 2 ? '' : m[1];
+        return { tipo: 'letra', prefixo, n: _letrasParaNum(letras), minus: letras === letras.toLowerCase() };
+    }
+    return null;
+}
+function _seqFormat(p, n) {
+    if (p.tipo === 'letra') { const l = _numParaLetras(Math.max(1, n)); return p.prefixo + (p.minus ? l.toLowerCase() : l); }
+    return p.prefixo + String(n).padStart(p.zeros || 0, '0');
+}
+
 function _partesNumero(v) {
     const m = String(v == null ? '' : v).match(/^(.*?)(\d+)$/);
     return m ? { prefixo: m[1], num: parseInt(m[2], 10), zeros: m[2].length } : null;
@@ -4315,7 +4541,10 @@ function encontrarPadrao(lista, janela = 5) {
 
     const numComps = Math.max(...ultimos.map(s => (s.complementos || []).length));
     for (let c = 0; c < numComps; c++) {
-        const valores = ultimos.map(s => {
+        // [ALTERADO v.29h] números (1, 2, 3 / 01, 02) ou letras (A, B, C...)
+        let partes = ultimos.map(s => { const comp = (s.complementos || [])[c]; return comp ? _seqParse(comp.valor) : null; });
+        if (partes.some(p => !p) || partes.some(p => p.tipo !== partes[0].tipo || p.prefixo !== partes[0].prefixo)) partes = null;
+        const valores = partes ? partes.map(p => p.n) : ultimos.map(s => {   // reserva: regra antiga (só os dígitos)
             const comp = (s.complementos || [])[c];
             return comp ? parseInt(String(comp.valor).replace(/\D/g, ''), 10) : NaN;
         });
@@ -4349,6 +4578,7 @@ function encontrarPadrao(lista, janela = 5) {
             enderecoResumo: `${l0.tipo || ''} ${l0.rua}, ${ultimos[0].numero}, ${l0.bairro || ''}`.trim(),
             campo: 'complemento_' + c,
             compIndex: c,
+            seq: partes ? partes[partes.length - 1] : null,   // [NOVO] formato (número com zeros ou letra)
             ultimoValor: valores[valores.length - 1],
             delta: d1,
             ultimos: ultimos
@@ -4497,7 +4727,9 @@ function gerarSequenciaIA(quantidade, posicoes, opts = {}) {
             novo.numero = String(pad.ultimoValor + pad.delta * idx);
         } else if (pad.tipo === 'complemento') {
             const comp = novo.complementos[pad.compIndex];
-            if (comp) {
+            if (comp && pad.seq) {
+                comp.valor = _seqFormat(pad.seq, pad.ultimoValor + pad.delta * idx);   // [NOVO] A, B, C... ou 01, 02...
+            } else if (comp) {
                 const prefixo = String(comp.valor).replace(/\d+$/, '');
                 const zeros = (String(comp.valor).match(/(\d+)$/) || ['', ''])[1].length;   // [NOVO] mantém "01", "02"...
                 comp.valor = prefixo + String(pad.ultimoValor + pad.delta * idx).padStart(zeros, '0');

@@ -2359,3 +2359,16 @@ body.janela-formulario #listPanel { display: block !important; }
 /* [CORREÇÃO v.29g] janelas de edição (UCs, informações, trocar roteiro) ficam por cima do chat da IA; avisos por cima de tudo */
 .multiuc-overlay, .info-modal { z-index: 10010; }
 .toast-container { z-index: 10020; }
+
+/* [NOVO v.29h] padrão explicado no chat */
+.ia-pm { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; font-size: 0.8rem; }
+.ia-pm-linha { display: grid; grid-template-columns: 70px 1.2fr 1fr 1fr; gap: 6px; align-items: center; }
+.ia-pm-cab { color: var(--text-tertiary); font-weight: 600; font-size: 0.72rem; }
+.ia-pm-rot { font-weight: 600; }
+.ia-pm input, .ia-pm select, .ia-pm-extra input { padding: 5px 8px; font-size: 0.8rem; }
+.ia-pm-extra { display: grid; grid-template-columns: 1.6fr 1fr; gap: 6px; margin-top: 6px; font-size: 0.75rem; }
+.ia-pm-extra label { display: flex; flex-direction: column; gap: 2px; color: var(--text-secondary); }
+.ia-pm-modo { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; font-size: 0.78rem; }
+.ia-pm-modo[hidden] { display: none; }
+.ia-pm-info { display: block; margin-top: 6px; color: var(--text-secondary); }
+.ia-pm-info.erro { color: #dc2626; font-weight: 600; }
