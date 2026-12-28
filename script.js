@@ -3725,6 +3725,8 @@ function perguntarPadraoManual() {
         <div class="ia-pm-extra">
             <label>Zona <input type="text" id="iaPmZona" value="${escapeHtml(zonaSug)}" placeholder="Ex.: PR_FZR_FZAB_001"></label>
             <label>Pisos <input type="text" id="iaPmPisos" placeholder="opcional"></label>
+            <label>Tipo do Imóvel <select id="iaPmTipoImovel">${(document.getElementById('tipoImovelInput') || {}).innerHTML || '<option value="">— Selecione —</option>'}</select></label>
+            <label>Nome do Imóvel <input type="text" id="iaPmImovel" placeholder="opcional (ex.: RESIDENCIAL GUAPORE)" autocomplete="off"></label>
         </div>
         <!-- [NOVO] cada survey vira um prédio com várias UCs -->
         <label class="ia-pm-on"><input type="checkbox" id="iaPmPredio"> <span>Cada survey é um <strong>prédio com várias UCs</strong> (descrever a infra)</span></label>
@@ -3751,6 +3753,9 @@ function perguntarPadraoManual() {
             <button class="ia-btn ia-btn-secondary" id="iaPmCancelar" type="button">Cancelar</button>
         </div>`);
     const $q = (sel) => div.querySelector(sel);
+    // [NOVO] tipo e nome do imóvel: começam com o que está no formulário do 3. Survey e valem para todos desta criação
+    $q('#iaPmTipoImovel').value = (document.getElementById('tipoImovelInput') || {}).value || '';
+    $q('#iaPmImovel').value = ((document.getElementById('imovelInput') || {}).value || '').trim();
     // começa com o Nº do último survey como sugestão de fixo
     if (ult && ult.numero) $q('[data-pm-de="n"]').placeholder = 'De (ex.: ' + ult.numero + ')';
 
@@ -3949,8 +3954,8 @@ function perguntarPadraoManual() {
                     pisos: ($q('#iaPmPisos').value || '').trim() || null,
                     zona: zona || null,
                     observacoes: null,
-                    imovel: null,
-                    tipoImovel: null,
+                    imovel: ($q('#iaPmImovel').value || '').trim() || null,
+                    tipoImovel: ($q('#iaPmTipoImovel').value || '').trim() || null,
                     complementos: comps,
                     latitude: +posicoes[i].lat.toFixed(8),
                     longitude: +posicoes[i].lng.toFixed(8),
