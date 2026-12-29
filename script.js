@@ -1233,6 +1233,175 @@ function agendarAvancoParaSurvey(seq) {
     }, 1200);
 }
 
+// [NOVO] survey parado na coordenada padrão (mesmo ponto até ~1 cm)
+function naCoordenadaPadrao(lat, lng) {
+    lat = Number(lat); lng = Number(lng);
+    if (lat == null || lng == null || isNaN(lat) || isNaN(lng)) return false;
+    return Math.abs(lat - COORD_DEFAULT_FALLBACK.lat) < 1e-7 && Math.abs(lng - COORD_DEFAULT_FALLBACK.lng) < 1e-7;
+}
+
+// ================= [NOVO] CONFERIR CEP (ViaCEP, com OpenCEP de reserva e cache no Supabase) =================
+// Só confere: mostra o cadastro do roteiro ao lado dos Correios. Não altera roteiro, surveys nem o ZIP.
+const CEP_CACHE_DIAS = 180;
+const _cepSoDigitos = (c) => String(c || '').replace(/\D/g, '');
+const _cepNorm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+const _CEP_TIPOS = /^(RUA|R|AVENIDA|AV|TRAVESSA|TV|TRAV|ALAMEDA|AL|ESTRADA|EST|RODOVIA|ROD|PRACA|PC|PCA|LARGO|LGO|VIELA|BECO|VILA|QUADRA|Q|QD|PRAIA|LADEIRA|LD|CAMINHO|PASSAGEM|SERVIDAO|VIA|VIADUTO|PARQUE|CONJUNTO|CJ|CONDOMINIO|COND|SETOR|ACESSO)\s+/;
+const _cepSemTipo = (t) => _cepNorm(t).replace(_CEP_TIPOS, '');
+function _cepIgual(a, b, rua) {
+    const x = rua ? _cepSemTipo(a) : _cepNorm(a), y = rua ? _cepSemTipo(b) : _cepNorm(b);
+    if (!x || !y) return null;
+    return x === y || (!!rua && (x.includes(y) || y.includes(x)));
+}
+async function _cepCacheLer(cep) {
+    try {
+        if (typeof supabaseClient === 'undefined' || !supabaseClient) return null;
+        const { data, error } = await supabaseClient.from('cep_consultas').select('cep, logradouro, bairro, localidade, uf, ibge, fonte, consultado_em').eq('cep', cep).limit(1);
+        if (error || !data || !data[0]) return null;
+        const r = data[0];
+        if (r.consultado_em && (Date.now() - new Date(r.consultado_em).getTime()) > CEP_CACHE_DIAS * 864e5) return null;
+        return { ...r, doCache: true };
+    } catch (e) { return null; }
+}
+async function _cepCacheGravar(r) {
+    try {
+        if (typeof supabaseClient === 'undefined' || !supabaseClient) return;
+        await supabaseClient.from('cep_consultas').upsert({
+            cep: r.cep, logradouro: r.logradouro || null, bairro: r.bairro || null, localidade: r.localidade || null,
+            uf: r.uf || null, ibge: r.ibge || null, fonte: r.fonte, consultado_em: new Date().toISOString()
+        }, { onConflict: 'cep' });
+    } catch (e) { console.warn('[CEP] cache não gravado:', e); }
+}
+async function _cepFetchJson(url) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 8000);
+    try {
+        const resp = await fetch(url, { signal: ctl.signal });
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        return await resp.json();
+    } finally { clearTimeout(t); }
+}
+// Devolve { cep, logradouro, bairro, localidade, uf, ibge, fonte } | { naoExiste: true } ; lança erro se as duas APIs falharem
+async function consultarCep(cepBruto) {
+    const cep = _cepSoDigitos(cepBruto);
+    if (cep.length !== 8) throw new Error('CEP precisa ter 8 dígitos.');
+    const cache = await _cepCacheLer(cep);
+    if (cache) return cache;
+    let r = null, erro = null;
+    try {
+        const j = await _cepFetchJson(`https://viacep.com.br/ws/${cep}/json/`);
+        if (j && (j.erro === true || j.erro === 'true')) return { naoExiste: true, fonte: 'ViaCEP' };
+        r = { cep, logradouro: j.logradouro, bairro: j.bairro, localidade: j.localidade, uf: j.uf, ibge: j.ibge, fonte: 'ViaCEP' };
+    } catch (e) { erro = e; }
+    if (!r) {
+        try {   // reserva: OpenCEP (campos no formato do ViaCEP; aceita nomes alternativos por segurança)
+            const j = await _cepFetchJson(`https://opencep.com/v1/${cep}`);
+            if (j && (j.erro || j.error)) return { naoExiste: true, fonte: 'OpenCEP' };
+            r = { cep, logradouro: j.logradouro || j.street, bairro: j.bairro || j.neighborhood, localidade: j.localidade || j.cidade || j.city,
+                  uf: j.uf || j.estado || j.state, ibge: j.ibge || null, fonte: 'OpenCEP' };
+        } catch (e2) { throw new Error('ViaCEP e OpenCEP não responderam (' + (erro ? erro.message : '') + ' / ' + e2.message + ').'); }
+    }
+    _cepCacheGravar(r);
+    return r;
+}
+// Busca inversa (ViaCEP): UF + cidade + parte do nome da rua (mín. 3 letras), até 50 resultados
+async function buscarCepPorRua(uf, cidade, rua) {
+    uf = _cepNorm(uf).slice(0, 2); cidade = String(cidade || '').trim(); rua = _cepSemTipo(rua) || String(rua || '').trim();
+    if (uf.length !== 2 || cidade.length < 3 || rua.length < 3) throw new Error('Informe UF, cidade e ao menos 3 letras do logradouro.');
+    const j = await _cepFetchJson(`https://viacep.com.br/ws/${encodeURIComponent(uf)}/${encodeURIComponent(cidade)}/${encodeURIComponent(rua)}/json/`);
+    return Array.isArray(j) ? j : [];
+}
+function abrirConferirCep(logr) {
+    logr = logr || enderecoBaseSelecionado || (surveysMemoria.length ? surveysMemoria[surveysMemoria.length - 1].logradouro : null);
+    if (!logr || !logr.rua) { showToast('Escolha um logradouro', 'Busque e selecione um logradouro do roteiro (passos 1 e 2).', 'warning', 5000); return; }
+    document.getElementById('cepOverlay')?.remove();
+    const ov = document.createElement('div');
+    ov.id = 'cepOverlay';
+    ov.className = 'cep-overlay';
+    const ruaCad = [logr.tipo, logr.rua].filter(Boolean).join(' ');
+    ov.innerHTML = `
+        <div class="cep-box" role="dialog" aria-modal="true" aria-label="Conferir CEP">
+            <button class="cep-fechar" type="button" aria-label="Fechar">&times;</button>
+            <h3>Conferir CEP</h3>
+            <small class="cep-sub">Compara o cadastro do roteiro com os Correios (ViaCEP; OpenCEP se o ViaCEP cair). Só confere: nada é alterado.</small>
+            <div class="cep-tab" id="cepTabela"><span class="loading"></span> Consultando o CEP ${escapeHtml(logr.cep || '')}...</div>
+            <details class="cep-inversa" ${_cepSoDigitos(logr.cep).length === 8 ? '' : 'open'}>
+                <summary>Achar o CEP pelo nome da rua</summary>
+                <div class="cep-inv-form">
+                    <input type="text" id="cepInvUf" maxlength="2" placeholder="UF">
+                    <input type="text" id="cepInvCidade" placeholder="Cidade">
+                    <input type="text" id="cepInvRua" placeholder="Logradouro (mín. 3 letras)">
+                    <button type="button" class="ia-btn ia-btn-success" id="cepInvBtn">Buscar</button>
+                </div>
+                <div id="cepInvRes" class="cep-inv-res"></div>
+            </details>
+        </div>`;
+    document.body.appendChild(ov);
+    const $c = (sel) => ov.querySelector(sel);
+    const fechar = () => ov.remove();
+    $c('.cep-fechar').addEventListener('click', fechar);
+    ov.addEventListener('click', (e) => { if (e.target === ov) fechar(); });
+    ov.addEventListener('keydown', (e) => { if (e.key === 'Escape') fechar(); });
+    $c('#cepInvUf').value = logr.estado || '';
+    $c('#cepInvCidade').value = logr.cidade || '';
+    $c('#cepInvRua').value = logr.rua || '';
+
+    const linha = (rot, cad, cor, ok) => `<tr class="${ok === false ? 'cep-dif' : ''}"><th>${rot}</th><td>${escapeHtml(cad || '—')}</td><td>${escapeHtml(cor || '—')}</td>` +
+        `<td class="cep-st">${ok === true ? '✅' : ok === false ? '⚠️' : ''}</td></tr>`;
+    (async () => {
+        const tab = $c('#cepTabela');
+        if (_cepSoDigitos(logr.cep).length !== 8) { tab.innerHTML = '<p class="cep-aviso">Este logradouro está <strong>sem CEP</strong> no roteiro. Use a busca abaixo para achar o CEP pelo nome.</p>'; return; }
+        try {
+            const r = await consultarCep(logr.cep);
+            if (!ov.isConnected) return;
+            if (r.naoExiste) { tab.innerHTML = `<p class="cep-aviso">⚠️ O CEP <strong>${escapeHtml(logr.cep)}</strong> <strong>não existe</strong> nos Correios (${r.fonte}). Use a busca abaixo para achar o CEP certo.</p>`; $c('.cep-inversa').open = true; return; }
+            const okRua = r.logradouro ? _cepIgual(ruaCad, r.logradouro, true) : null;   // CEP geral de cidade vem sem rua
+            const okB = _cepIgual(logr.bairro, r.bairro), okM = _cepIgual(logr.cidade, r.localidade), okU = _cepIgual(logr.estado, r.uf);
+            const difs = [okRua, okB, okM, okU].filter(v => v === false).length;
+            tab.innerHTML = `<table><thead><tr><th></th><th>Roteiro</th><th>Correios</th><th></th></tr></thead><tbody>
+                ${linha('CEP', logr.cep, r.cep.replace(/^(\d{5})(\d{3})$/, '$1-$2'), true)}
+                ${linha('Logradouro', ruaCad, r.logradouro || '(CEP geral, sem rua)', okRua)}
+                ${linha('Bairro', logr.bairro, r.bairro, okB)}
+                ${linha('Município', logr.cidade, r.localidade, okM)}
+                ${linha('UF', logr.estado, r.uf, okU)}
+                </tbody></table>
+                <p class="cep-res ${difs ? 'cep-res-dif' : ''}">${difs ? `⚠️ ${difs} campo(s) diferente(s). Confira antes de cadastrar (o nome pode estar só abreviado).` : '✅ O CEP bate com o roteiro.'}
+                <small>Fonte: ${r.fonte}${r.doCache ? ' (consulta salva)' : ''}</small></p>`;
+            if (okRua === false) $c('.cep-inversa').open = true;
+        } catch (e) {
+            if (ov.isConnected) tab.innerHTML = `<p class="cep-aviso">Não consegui consultar agora: ${escapeHtml(e.message)}</p>`;
+        }
+    })();
+
+    $c('#cepInvBtn').addEventListener('click', async () => {
+        const res = $c('#cepInvRes');
+        res.innerHTML = '<span class="loading"></span> Buscando...';
+        try {
+            const lista = await buscarCepPorRua($c('#cepInvUf').value, $c('#cepInvCidade').value, $c('#cepInvRua').value);
+            if (!lista.length) { res.textContent = 'Nenhum CEP encontrado com esse nome.'; return; }
+            res.innerHTML = `<small>${lista.length} resultado(s)${lista.length >= 50 ? ' (máximo; seja mais específico)' : ''}:</small>` + lista.map(x => `
+                <div class="cep-inv-item ${_cepSoDigitos(x.cep) === _cepSoDigitos(logr.cep) ? 'cep-inv-atual' : ''}">
+                    <strong>${escapeHtml(x.cep || '')}</strong>
+                    <span>${escapeHtml([x.logradouro, x.complemento].filter(Boolean).join(' — '))}<br><small>${escapeHtml([x.bairro, x.localidade, x.uf].filter(Boolean).join(', '))}</small></span>
+                    <button type="button" data-cep="${escapeHtml(x.cep || '')}" title="Copiar o CEP">Copiar</button>
+                </div>`).join('');
+            res.querySelectorAll('[data-cep]').forEach(b => b.addEventListener('click', async () => {
+                try { await navigator.clipboard.writeText(b.dataset.cep); showToast('CEP copiado', b.dataset.cep, 'success', 2500); }
+                catch (e) { showToast('CEP', b.dataset.cep, 'info', 6000); }
+            }));
+        } catch (e) { res.textContent = e.message; }
+    });
+}
+// botão no painel 2 (criado aqui para não mexer no index.html)
+(function instalarBotaoCep() {
+    const lista = document.getElementById('enderecosList');
+    if (!lista || document.getElementById('conferirCepBtn')) return;
+    const d = document.createElement('div');
+    d.className = 'cep-linha';
+    d.innerHTML = '<button type="button" class="btn-usar-fonte" id="conferirCepBtn" title="Compara o CEP do roteiro com os Correios">📮 Conferir CEP</button>';
+    lista.parentNode.insertBefore(d, lista);
+    d.querySelector('button').addEventListener('click', () => abrirConferirCep());
+})();
+
 function aplicarCoordenadaPadrao(seq) {
     const setH = (id, val) => { const el = document.getElementById(id); if (el) el.value = val || ''; };
     const lat = COORD_DEFAULT_FALLBACK.lat;
@@ -1588,6 +1757,10 @@ document.getElementById('addBtn').addEventListener('click', async () => {
         if (!multi.fotos.fachada) { showToast('Falta a foto da fachada', 'Acrescente uma foto para a Fachada da Edificação (ou use "Foto proibida").', 'warning', 6000); multiUcAbrirModal(); return; }
         if (!multi.fotos.exterior) { showToast('Falta a foto do exterior', 'Acrescente uma foto para o Exterior da Edificação (ou use "Foto proibida").', 'warning', 6000); multiUcAbrirModal(); return; }
     }
+
+    // [NOVO] aviso: survey na coordenada padrão (logradouro não achado no mapa) vai para o Netwin no lugar errado
+    if (naCoordenadaPadrao(lat, lng) &&
+        !confirm('Este survey está na COORDENADA PADRÃO do mapa (o logradouro não foi encontrado).\n\nNo Netwin ele vai aparecer nesse ponto, e não no endereço real. Clique no mapa ou arraste o marcador para o local certo antes de salvar.\n\nSalvar assim mesmo?')) return;
 
     // ===== CASO 1: SALVAR EDIÇÃO =====
     if (sEdicao) {
@@ -2774,6 +2947,12 @@ document.getElementById('exportBtn')?.addEventListener('click', async () => {
         showToast('Técnico não cadastrado', 'Seu login não tem técnico do Netwin cadastrado. Peça ao ATR757584 para cadastrar no painel 9.', 'error', 9000);
         return;
     }
+    // [NOVO] surveys ainda na coordenada padrão (inclui os criados em lote)
+    const naPadrao = surveysMemoria.filter(s => naCoordenadaPadrao(s.latitude, s.longitude));
+    if (naPadrao.length && !confirm(`${naPadrao.length} survey(s) estão na COORDENADA PADRÃO do mapa (logradouro não encontrado):\n\n` +
+        naPadrao.slice(0, 8).map(s => `• ${[s.logradouro && s.logradouro.tipo, s.logradouro && s.logradouro.rua].filter(Boolean).join(' ')}, ${s.numero || 'SN'}`).join('\n') +
+        (naPadrao.length > 8 ? `\n• ... e mais ${naPadrao.length - 8}` : '') +
+        '\n\nNo Netwin eles vão aparecer nesse ponto. Exportar assim mesmo?')) return;
     if (tecnicoZip.semId) {
         showToast('Técnico sem ID', `O técnico ${tecnicoZip.nome} não tem ID do Netwin cadastrado: o XML sai com o ID do técnico vazio.`, 'warning', 7000);
     }
