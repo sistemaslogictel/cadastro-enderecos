@@ -2389,3 +2389,29 @@ body.janela-formulario #listPanel { display: block !important; }
 .ia-pm-travado { opacity: .6; }
 .ia-pm-pino { background: none; border: none; }
 .ia-pm-pino span { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; color: #fff; font: 700 10px/1 sans-serif; box-shadow: 0 1px 4px rgba(0,0,0,.4); cursor: grab; }
+
+/* ===== [NOVO] Conferir CEP ===== */
+.cep-linha { display: flex; justify-content: flex-end; margin: 4px 0 8px; }
+.cep-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, .55); z-index: 10010; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.cep-box { position: relative; background: var(--bg-card, #fff); color: var(--text-primary, #0f172a); border-radius: 12px; width: min(640px, 100%); max-height: 90vh; overflow: auto; padding: 18px 20px; box-shadow: 0 20px 50px rgba(0,0,0,.3); }
+.cep-box h3 { margin: 0 0 4px; font-size: 1.05rem; }
+.cep-sub { display: block; color: var(--text-tertiary, #64748b); margin-bottom: 12px; }
+.cep-fechar { position: absolute; top: 8px; right: 12px; border: none; background: none; font-size: 1.5rem; cursor: pointer; color: inherit; }
+.cep-tab table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.cep-tab th, .cep-tab td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border-color, #e2e8f0); }
+.cep-tab thead th { color: var(--text-tertiary, #64748b); font-size: .75rem; }
+.cep-tab tbody th { width: 92px; color: var(--text-secondary, #475569); }
+.cep-tab .cep-st { width: 28px; text-align: center; }
+.cep-tab tr.cep-dif td { background: rgba(245, 158, 11, .12); }
+.cep-res { margin: 10px 0 0; font-weight: 600; color: #16a34a; }
+.cep-res.cep-res-dif { color: #b45309; }
+.cep-res small { display: block; font-weight: 400; color: var(--text-tertiary, #64748b); margin-top: 2px; }
+.cep-aviso { margin: 0; color: #b45309; }
+.cep-inversa { margin-top: 14px; font-size: .85rem; }
+.cep-inversa summary { cursor: pointer; font-weight: 600; }
+.cep-inv-form { display: grid; grid-template-columns: 52px 1fr 1.4fr auto; gap: 6px; margin-top: 8px; }
+.cep-inv-form input { padding: 6px 8px; font-size: .85rem; min-width: 0; }
+.cep-inv-res { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow: auto; }
+.cep-inv-item { display: grid; grid-template-columns: 90px 1fr auto; gap: 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--border-color, #e2e8f0); border-radius: 8px; }
+.cep-inv-item.cep-inv-atual { border-color: #16a34a; background: rgba(22, 163, 74, .08); }
+.cep-inv-item button { border: 1px solid var(--border-color, #cbd5e1); background: none; border-radius: 6px; padding: 3px 8px; cursor: pointer; color: inherit; }
