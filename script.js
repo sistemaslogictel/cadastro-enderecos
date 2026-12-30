@@ -3948,23 +3948,38 @@ function _listaSeq(de, ate) {
     for (let k = 0; k < total; k++) valores.push(_seqFormat(fmt, a.n + passo * k));
     return { valores, varia: true };
 }
-function _posicoesNasLinhas(linhas, n) {
+// [v29n] reparte n entre as linhas: 'iguais' (mesma qtde) ou 'prop' (pelo comprimento)
+function _repartirNasLinhas(comps, n, modo) {
+    const k = comps.length;
+    if (modo === 'iguais') {
+        const base = Math.floor(n / k), resto = n % k;
+        return comps.map((_, i) => base + (i < resto ? 1 : 0));
+    }
+    const total = comps.reduce((t, c) => t + c, 0) || 1;
+    const qtd = comps.map(c => Math.floor(n * c / total));
+    if (n >= k) qtd.forEach((q, i) => { if (q < 1) qtd[i] = 1; });
+    let falta = n - qtd.reduce((t, q) => t + q, 0);
+    const ordem = comps.map((c, i) => i).sort((i, j) => comps[j] - comps[i]);
+    for (let x = 0; falta !== 0 && x < 100000; x++) {
+        const i = ordem[x % k];
+        if (falta > 0) { qtd[i]++; falta--; } else if (qtd[i] > (n >= k ? 1 : 0)) { qtd[i]--; falta++; }
+    }
+    return qtd;
+}
+function _compLinhas(linhas) {
+    const lat0 = linhas[0][0][0];
+    const mx = 111320 * Math.cos(lat0 * Math.PI / 180), my = 110540;
+    return linhas.map(([A, B]) => Math.hypot((B[1] - A[1]) * mx, (B[0] - A[0]) * my));
+}
+function _posicoesNasLinhas(linhas, n, qtdPorLinha) {
     const lat0 = linhas[0][0][0], lng0 = linhas[0][0][1];
     const mx = 111320 * Math.cos(lat0 * Math.PI / 180), my = 110540;
     const segs = linhas.map(([A, B], i) => {
         const a = { x: (A[1] - lng0) * mx, y: (A[0] - lat0) * my }, b = { x: (B[1] - lng0) * mx, y: (B[0] - lat0) * my };
         return { a, b, comp: Math.hypot(b.x - a.x, b.y - a.y), cor: corLinha(i) };
     });
-    // quantos em cada linha: proporcional ao comprimento (ao menos 1 por linha quando dá)
-    const total = segs.reduce((t, s) => t + s.comp, 0) || 1;
-    const qtd = segs.map(s => Math.floor(n * s.comp / total));
-    if (n >= segs.length) qtd.forEach((q, i) => { if (q < 1) qtd[i] = 1; });
-    let falta = n - qtd.reduce((t, q) => t + q, 0);
-    const ordem = segs.map((s, i) => i).sort((i, j) => segs[j].comp - segs[i].comp);
-    for (let k = 0; falta !== 0 && k < 100000; k++) {
-        const i = ordem[k % ordem.length];
-        if (falta > 0) { qtd[i]++; falta--; } else if (qtd[i] > (n >= segs.length ? 1 : 0)) { qtd[i]--; falta++; }
-    }
+    // quantos em cada linha: o que veio do quadro ou proporcional ao comprimento
+    const qtd = qtdPorLinha && qtdPorLinha.length === segs.length ? qtdPorLinha.slice() : _repartirNasLinhas(segs.map(s => s.comp), n, 'prop');
     const pos = [];
     segs.forEach((s, i) => {
         const q = qtd[i];
@@ -4009,6 +4024,15 @@ function perguntarPadraoManual() {
             <label>Pisos <input type="text" id="iaPmPisos" placeholder="opcional"></label>
             <label>Tipo do Imóvel <select id="iaPmTipoImovel">${(document.getElementById('tipoImovelInput') || {}).innerHTML || '<option value="">— Selecione —</option>'}</select></label>
             <label>Nome do Imóvel <input type="text" id="iaPmImovel" placeholder="opcional (ex.: RESIDENCIAL GUAPORE)" autocomplete="off"></label>
+        </div>
+        <!-- [v29n] como repartir os surveys entre as linhas -->
+        <div class="ia-pm-dist" id="iaPmDist" hidden>
+            <div class="ia-pm-dist-modo"><span>Dividir entre as linhas:</span>
+                <label><input type="radio" name="iaPmDist" value="iguais" checked> partes iguais</label>
+                <label><input type="radio" name="iaPmDist" value="prop"> pelo comprimento</label>
+                <label><input type="radio" name="iaPmDist" value="manual"> eu digito</label>
+            </div>
+            <div class="ia-pm-dist-linhas" id="iaPmDistLinhas"></div>
         </div>
         <!-- [NOVO] cada survey vira um prédio com várias UCs -->
         <label class="ia-pm-on"><input type="checkbox" id="iaPmPredio"> <span>Cada survey é um <strong>prédio com várias UCs</strong> (descrever a infra)</span></label>
@@ -4140,6 +4164,32 @@ function perguntarPadraoManual() {
         return { gerar, resumo };
     };
 
+    // ---------- [v29n] repartição entre as linhas ----------
+    const nLinhas = _iaSetor.linhas.length;
+    const compsLinhas = _compLinhas(_iaSetor.linhas);
+    if (nLinhas > 1) {
+        $q('#iaPmDist').hidden = false;
+        $q('#iaPmDistLinhas').innerHTML = _iaSetor.linhas.map((_, i) => `
+            <label><span class="ia-pm-dist-cor" style="background:${corLinha(i)}"></span>Linha ${i + 1} <small>${compsLinhas[i].toFixed(0)} m</small>
+            <input type="number" min="0" step="1" data-pm-lin="${i}"></label>`).join('');
+        // digitou numa linha → passa para "eu digito"
+        $q('#iaPmDistLinhas').addEventListener('input', () => { $q('input[name="iaPmDist"][value="manual"]').checked = true; });
+    }
+    const repartir = (n) => {
+        if (nLinhas < 2) return { qtd: null };
+        const modo = (div.querySelector('input[name="iaPmDist"]:checked') || {}).value || 'iguais';
+        const inps = [...$q('#iaPmDistLinhas').querySelectorAll('[data-pm-lin]')];
+        if (modo !== 'manual') {
+            const qtd = _repartirNasLinhas(compsLinhas, n, modo);
+            inps.forEach((el, i) => { if (div.ownerDocument.activeElement !== el) el.value = qtd[i]; });
+            return { qtd };
+        }
+        const qtd = inps.map(el => Math.max(0, parseInt(el.value, 10) || 0));
+        const soma = qtd.reduce((t, q) => t + q, 0);
+        if (soma !== n) return { erro: `A soma das linhas dá ${soma}, mas o padrão tem ${n} survey(s). Ajuste as quantidades.` };
+        return { qtd };
+    };
+
     const montar = () => {
         const campos = [];
         for (const k of ['n', 'c1', 'c2', 'c3']) {
@@ -4179,7 +4229,9 @@ function perguntarPadraoManual() {
             predio = montarPredio(combos.length);
             if (predio.erro) return { erro: predio.erro };
         }
-        return { campos, combos, predio };
+        const dist = repartir(combos.length);
+        if (dist.erro) return { erro: dist.erro };
+        return { campos, combos, predio, qtdLinhas: dist.qtd };
     };
     const descrever = (campos, vals) => campos.map((c, i) => c.k === 'n' ? 'Nº ' + vals[i] : `${c.tipo} ${vals[i]}`).join(' • ');
     const atualizar = () => {
@@ -4192,7 +4244,7 @@ function perguntarPadraoManual() {
         info.textContent = r.predio
             ? `Vai criar ${n} prédio(s): ${descrever(r.campos, r.combos[0])} = ${r.predio.resumo(0)}` + (n > 1 ? `  …  ${descrever(r.campos, r.combos[n - 1])} = ${r.predio.resumo(n - 1)}` : '')
             : `Vai criar ${n} survey(s): ${descrever(r.campos, r.combos[0])}` + (n > 1 ? `  …  ${descrever(r.campos, r.combos[n - 1])}` : '');
-        const pos = _posicoesNasLinhas(_iaSetor.linhas, n);
+        const pos = _posicoesNasLinhas(_iaSetor.linhas, n, r.qtdLinhas);
         _iaPreview = L.layerGroup(pos.map(p => L.circleMarker([p.lat, p.lng], { radius: 4, color: '#fff', weight: 1, fillColor: p.cor, fillOpacity: 1, interactive: false }))).addTo(map);
         return { ...r, pos };
     };
@@ -4374,6 +4426,14 @@ function perguntarLinhas(g) {
                 </label>
                 <button class="ia-btn ia-btn-secondary" id="iaLinTodasBtn" type="button">Aplicar</button>
             </div>
+            ${linhasSel.length > 1 ? `
+            <div style="display:flex;gap:6px;align-items:flex-end;margin-top:6px;">
+                <label style="flex:1">Total para dividir entre as linhas
+                    <input type="number" id="iaLinTotal" min="1" step="1" style="width:100%">
+                </label>
+                <select id="iaLinTotalModo" style="flex:1"><option value="iguais">partes iguais</option><option value="prop">pelo comprimento</option></select>
+                <button class="ia-btn ia-btn-secondary" id="iaLinTotalBtn" type="button">Dividir</button>
+            </div>` : ''}
             ${tipoPadrao && tipoPadrao !== 'sn' ? `
             <label style="display:flex;gap:6px;align-items:center;margin-top:8px;">
                 <input type="checkbox" id="iaLinReiniciar">
@@ -4507,6 +4567,17 @@ function perguntarLinhas(g) {
         atualizar();
     };
     div.querySelector('#iaLinTodasBtn').addEventListener('click', aplicarTodas);
+    // [v29n] total repartido entre as linhas
+    const aplicarTotal = () => {
+        const n = parseInt(div.querySelector('#iaLinTotal').value, 10);
+        if (isNaN(n) || n < 1) { showToast('Quantidade inválida', 'Informe o total de surveys (inteiro maior que zero).', 'warning'); return; }
+        const qtd = _repartirNasLinhas(segmentos.map(s => s.comp), n, div.querySelector('#iaLinTotalModo').value);
+        if (qtd.some(q => q < 1)) { showToast('Poucas casas', `Com ${n} survey(s), alguma linha ficaria vazia. Use um total de pelo menos ${segmentos.length}.`, 'warning', 5000); return; }
+        segmentos.forEach((_, i) => { definirQtd(i, qtd[i]); mostrarLinha(i); });
+        atualizar();
+    };
+    div.querySelector('#iaLinTotalBtn')?.addEventListener('click', aplicarTotal);
+    div.querySelector('#iaLinTotal')?.addEventListener('keypress', (e) => { if (e.key === 'Enter') { e.preventDefault(); aplicarTotal(); } });
     // [NOVO] quadra/lote/casa
     div.querySelector('#iaQlcOn').addEventListener('change', (e) => {
         div.querySelector('#iaQlcBox').hidden = !e.target.checked;

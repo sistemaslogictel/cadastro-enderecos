@@ -2415,3 +2415,14 @@ body.janela-formulario #listPanel { display: block !important; }
 .cep-inv-item { display: grid; grid-template-columns: 90px 1fr auto; gap: 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--border-color, #e2e8f0); border-radius: 8px; }
 .cep-inv-item.cep-inv-atual { border-color: #16a34a; background: rgba(22, 163, 74, .08); }
 .cep-inv-item button { border: 1px solid var(--border-color, #cbd5e1); background: none; border-radius: 6px; padding: 3px 8px; cursor: pointer; color: inherit; }
+
+/* [v29n] repartição entre as linhas no padrão do chat */
+.ia-pm-dist { margin-top: 8px; font-size: 0.78rem; }
+.ia-pm-dist[hidden] { display: none; }
+.ia-pm-dist-modo { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.ia-pm-dist-modo label { display: flex; gap: 4px; align-items: center; }
+.ia-pm-dist-linhas { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 8px; margin-top: 4px; }
+.ia-pm-dist-linhas label { display: flex; gap: 4px; align-items: center; }
+.ia-pm-dist-linhas small { color: var(--text-tertiary); }
+.ia-pm-dist-linhas input { width: 60px; padding: 4px 6px; font-size: 0.78rem; margin-left: auto; }
+.ia-pm-dist-cor { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
